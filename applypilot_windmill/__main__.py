@@ -28,6 +28,14 @@ def main(argv: list[str]) -> int:
     os.environ.setdefault("TERM", "dumb")
     os.environ.setdefault("COLUMNS", "120")
 
+    # INFO from applypilot modules (crawl progress, rotation picks) -- the CLI
+    # sets this up in cli.py; the runner did not, so only WARNING+ reached logs.
+    import logging
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+                        datefmt="%H:%M:%S")
+    for noisy in ("httpx", "httpcore", "urllib3", "openai", "anthropic", "LiteLLM", "litellm"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
     from applypilot_windmill.commands import COMMANDS, CommandError
 
     if len(argv) < 1 or argv[0] not in COMMANDS:
