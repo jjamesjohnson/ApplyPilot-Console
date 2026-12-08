@@ -14,4 +14,8 @@ if [[ ! -x "$VENV/bin/python" ]]; then
 fi
 export APPLYPILOT_PYTHON="${APPLYPILOT_PYTHON:-$BASE_PY}"
 export PYTHONPATH="$REPO${PYTHONPATH:+:$PYTHONPATH}"
-exec "$VENV/bin/python" -m applypilot_web "$@"
+# `python -m` puts the current directory first on sys.path, so a stray file in the caller's
+# directory (e.g. ~/numbers.py) would replace a stdlib module. Run from the repo, and -P keeps
+# the cwd off sys.path entirely (the repo comes in via PYTHONPATH).
+cd "$REPO"
+exec "$VENV/bin/python" -P -m applypilot_web "$@"

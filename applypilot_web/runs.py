@@ -119,7 +119,7 @@ class RunManager:
                    "APPLYPILOT_DIR": str(self.app_dir),
                    "PYTHONPATH": str(self.repo) + os.pathsep + os.environ.get("PYTHONPATH", "")}
             proc = subprocess.Popen(
-                [self.python, "-m", "applypilot_windmill", command, json.dumps(kwargs)],
+                [self.python, "-P", "-m", "applypilot_windmill", command, json.dumps(kwargs)],  # -P: no cwd on sys.path
                 cwd=self.repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 stdin=subprocess.DEVNULL, start_new_session=True, text=True, bufsize=1,
                 encoding="utf-8", errors="replace")
@@ -130,7 +130,7 @@ class RunManager:
     def _pump(self, run: dict, log_path: Path) -> None:
         proc, result = run["proc"], None
         with open(log_path, "w", encoding="utf-8") as log:
-            log.write(f"# {self.python} -m applypilot_windmill {' '.join(proc.args[3:])}\n")
+            log.write(f"# {' '.join(proc.args)}\n")
             for line in proc.stdout:
                 if line.startswith(RESULT_MARKER):
                     try:
