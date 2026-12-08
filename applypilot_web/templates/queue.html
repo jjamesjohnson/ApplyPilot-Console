@@ -29,11 +29,12 @@
   <span id="sel-count" class="dim">0 selected</span>
   {% if 'approve' in q.actions %}<button data-act="approve" class="ok">Approve <kbd>a</kbd></button>{% endif %}
   {% if 'send_approve' in q.actions %}<button data-act="send_approve" class="ok">Approve to send <kbd>s</kbd></button>{% endif %}
-  {% if 'reject' in q.actions %}
-    <button data-act="reject" class="danger">Reject <kbd>r</kbd></button>
-    <select id="reason"><option value="">reason (optional)</option>
-      {% for r in reasons %}<option>{{ r }}</option>{% endfor %}</select>
+  {% if 'reject' in q.actions %}<button data-act="reject" class="danger" title="reject with the reason in the box; Shift+R asks for one">Reject <kbd>r</kbd></button>{% endif %}
+  {% if 'reject' in q.actions or 'reason' in q.actions %}
+    <input id="reason" list="reason-list" maxlength="200" autocomplete="off"
+           placeholder="{{ 'reason (type or pick, optional)' if 'reject' in q.actions else 'new reason' }}">
   {% endif %}
+  {% if 'reason' in q.actions %}<button data-act="reason" title="set the reason on the selected (or current) rejected jobs; empty box clears it">Set reason</button>{% endif %}
   {% if 'clear' in q.actions %}<button data-act="clear">{{ 'Un-approve' if q.key == 'tailor' else 'Clear decision' }}</button>{% endif %}
   {% if 'send_clear' in q.actions %}<button data-act="send_clear">Back to send review</button>{% endif %}
   {% if 'undo' in q.actions %}<button data-act="undo">Undo last decision</button>{% endif %}
@@ -63,7 +64,7 @@
             {% if j.cover_letter_path %}<span class="badge ok" title="cover letter">C</span>{% endif %}
             {% if j.review_status == 'approved' %}<span class="badge ok">approved</span>{% endif %}
             {% if j.send_status == 'approved' %}<span class="badge ok">send ok</span>{% endif %}
-            {% if j.review_status == 'rejected' %}<span class="badge bad" title="{{ j.reject_reason or '' }}">✗ {{ j.rejected_stage or '' }}{{ ': ' ~ j.reject_reason if j.reject_reason }}</span>{% endif %}
+            {% if j.review_status == 'rejected' %}<span class="badge bad rej" data-stage="{{ j.rejected_stage or '' }}" title="{{ j.reject_reason or '' }}">✗ {{ j.rejected_stage or '' }}{{ ': ' ~ j.reject_reason if j.reject_reason }}</span>{% endif %}
             {% if (j.tailor_attempts or 0) >= 5 and not j.tailored_resume_path %}<span class="badge warn">tailor gave up</span>{% endif %}
             {% if j.apply_error %}<span class="badge warn" title="{{ j.apply_error }}">{{ j.apply_error[:30] }}</span>{% endif %}
             {% if j.detail_error %}<span class="badge warn" title="{{ j.detail_error }}">{{ j.detail_error[:30] }}</span>{% endif %}
@@ -82,6 +83,17 @@
   <aside class="detail" id="detail"><p class="dim">Select a job (<kbd>j</kbd>/<kbd>k</kbd> or click) to see the details.</p></aside>
 </div>
 
+<datalist id="reason-list">{% for r in reasons %}<option value="{{ r }}"></option>{% endfor %}</datalist>
+
+<dialog id="reason-dlg">
+  <form method="dialog">
+    <h3>Reject <span id="reason-dlg-n"></span></h3>
+    <p><input id="reason-dlg-input" list="reason-list" maxlength="200" autocomplete="off" size="40"
+              placeholder="why? (type or pick; Enter to reject)"></p>
+    <p><button value="ok" class="danger">Reject</button> <button value="cancel" formnovalidate>Cancel</button></p>
+  </form>
+</dialog>
+
 <dialog id="keys">
   <h3>Keys</h3>
   <table>
@@ -89,7 +101,8 @@
     <tr><td><kbd>x</kbd></td><td>select / unselect the current job</td></tr>
     <tr><td><kbd>a</kbd></td><td>approve (selected jobs, or the current one)</td></tr>
     <tr><td><kbd>s</kbd></td><td>approve to send</td></tr>
-    <tr><td><kbd>r</kbd></td><td>reject (uses the reason picked in the bar)</td></tr>
+    <tr><td><kbd>r</kbd></td><td>reject (uses the reason in the bar's box, if any)</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>R</kbd></td><td>reject and type a reason for just these jobs</td></tr>
     <tr><td><kbd>u</kbd></td><td>undo the last action on this page</td></tr>
     <tr><td><kbd>o</kbd></td><td>open the posting in a new tab</td></tr>
     <tr><td><kbd>Esc</kbd></td><td>close this</td></tr>

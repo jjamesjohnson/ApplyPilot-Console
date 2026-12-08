@@ -89,3 +89,48 @@ def test_run_validation_and_pdf_run(client):
     rec = sqlite3.connect(client.data / "web.db").execute("SELECT status FROM runs WHERE id=?", (rid,)).fetchone()
     assert rec[0] == "ok"
     assert client.get(f"/runs/{rid}").status_code == 200
+
+
+def test_reject_reason_free_text_edit_and_suggestions(client):
+    """Local patch #38: free-text reasons, edit after rejecting, undo, suggestions."""
+    db = sqlite3.connect(client.data / "applypilot.db")
+    row = db.execute("SELECT url FROM jobs WHERE review_status IS NULL AND applied_at IS NULL LIMIT 2").fetchall()
+    if len(row) < 2:
+        pytest.skip("need two undecided jobs")
+    a, b = row[0][0], row[1][0]
+    reason = "  wants   on-call\n24/7 "
+    r = client.post("/api/act", json={"urls": [a, b], "action": "reject", "reason": reason, "queue": "enrich"})
+    assert r.json()["done"] == 2
+    assert db.execute("SELECT reject_reason FROM jobs WHERE url=?", (a,)).fetchone()[0] == "wants on-call 24/7"
+
+    # learned reason is suggested first, presets still offered
+    sugg = client.get("/api/reasons").json()["reasons"]
+    assert "wants on-call 24/7" in sugg and "posting closed" in sugg
+    unused = [x for x in sugg if x == "posting closed" or x == "duplicate"]
+    assert sugg.index("wants on-call 24/7") < min(sugg.index(x) for x in unused)  # used before unused presets
+    page = client.get("/q/rejected").text
+    assert 'id="reason-list"' in page and 'value="wants on-call 24/7"' in page and 'data-act="reason"' in page
+    assert 'class="reason-edit"' in client.get("/job", params={"url": a, "queue": "rejected"}).text
+
+    # edit the reason on one rejected job; stage is kept; undo restores the old reason
+    stage = db.execute("SELECT rejected_stage FROM jobs WHERE url=?", (a,)).fetchone()[0]
+    assert stage
+    assert client.post("/api/act", json={"urls": [a], "action": "reason", "reason": "commute",
+                                         "queue": "rejected"}).json()["done"] == 1
+    assert db.execute("SELECT review_status, rejected_stage, reject_reason FROM jobs WHERE url=?",
+                      (a,)).fetchone() == ("rejected", stage, "commute")
+    assert client.post("/api/act", json={"urls": [a], "action": "undo"}).json()["done"] == 1
+    assert db.execute("SELECT reject_reason FROM jobs WHERE url=?", (a,)).fetchone()[0] == "wants on-call 24/7"
+
+    # empty reason clears it; 'reason' on a non-rejected job is refused
+    client.post("/api/act", json={"urls": [b], "action": "reason", "reason": "", "queue": "rejected"})
+    assert db.execute("SELECT reject_reason FROM jobs WHERE url=?", (b,)).fetchone()[0] is None
+    other = db.execute("SELECT url FROM jobs WHERE review_status IS NULL LIMIT 1").fetchone()[0]
+    bad = client.post("/api/act", json={"urls": [other], "action": "reason", "reason": "x"}).json()
+    assert bad["done"] == 0 and "not rejected" in bad["errors"][0]
+
+    # long reasons are capped
+    client.post("/api/act", json={"urls": [b], "action": "reason", "reason": "y" * 500, "queue": "rejected"})
+    assert len(db.execute("SELECT reject_reason FROM jobs WHERE url=?", (b,)).fetchone()[0]) == 200
+    for u in (a, b):  # leave the copy as found for later tests
+        client.post("/api/act", json={"urls": [u], "action": "clear"})

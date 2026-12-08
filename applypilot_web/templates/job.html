@@ -17,6 +17,13 @@
     {% if job.apply_status %}· apply: <b>{{ job.apply_status }}</b>{% if job.apply_error %} ({{ job.apply_error }}){% endif %}{% endif %}
     {% if job.applied_at %}· applied {{ job.applied_at[:10] }}{% endif %}
   </p>
+  {% if job.review_status == 'rejected' %}
+  <form class="reason-edit" data-url="{{ job.url }}">
+    <label>reason <input name="reason" list="reason-list" maxlength="200" autocomplete="off" size="32"
+           value="{{ job.reject_reason or '' }}" placeholder="add a reason"></label>
+    <button>Save</button> <span class="dim small">empty = no reason · undo restores the old one</span>
+  </form>
+  {% endif %}
 
   {% if job.matched or job.why %}
     <div class="reasoning">

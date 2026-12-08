@@ -103,7 +103,7 @@ def queues(min_score: int, review_gate: bool, send_gate: bool) -> dict[str, Queu
               reject_stage="score", actions=["reject"], order="discovered_at DESC", group="side"),
         Queue("rejected", "Rejected", "review_status = 'rejected'",
               "Rejected jobs are skipped by every phase. Clear or undo to bring one back.",
-              actions=["clear", "undo"], order="reviewed_at DESC", group="side"),
+              actions=["reason", "clear", "undo"], order="reviewed_at DESC", group="side"),
     ]
     return {q.key: q for q in qs}
 

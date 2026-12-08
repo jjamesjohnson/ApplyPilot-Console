@@ -34,10 +34,18 @@ SETTINGS = {"min_score": int(os.environ.get("APPLYPILOT_WEB_MIN_SCORE", "7")),
             "port": int(os.environ.get("APPLYPILOT_WEB_PORT", "8765"))}
 RUN_PYTHON = os.environ.get("APPLYPILOT_PYTHON", sys.executable)
 
-DECISIONS = {"approve", "reject", "clear", "send_approve", "send_clear"}
+DECISIONS = {"approve", "reject", "clear", "send_approve", "send_clear", "reason"}
 OTHER_ACTIONS = {"undo", "retry_enrich", "retry_apply", "mark_applied"}
 REJECT_REASONS = ["not a fit", "salary", "location", "clearance", "seniority", "company",
                   "applied elsewhere", "duplicate", "posting closed"]
+
+
+def _reasons() -> list[str]:
+    """Reasons used before (most used first), then the built-in presets."""
+    try:
+        return review.reason_suggestions(get_connection(), REJECT_REASONS)
+    except Exception:
+        return list(REJECT_REASONS)
 RUN_KINDS = [  # (kind, label, blurb)
     ("discover", "Discover", "JobSpy + Workday + smart extract"),
     ("workday", "Workday only", "next Workday sites in the rotation"),
@@ -103,7 +111,7 @@ def queue_page(request: Request, key: str, text: str = "", site: str = "", offse
                                    offset=max(offset, 0))
     return templates.TemplateResponse(request, "queue.html", _ctx(
         request, q_key=key, q=qs[key], jobs=jobs, total=total, sites=sites, text=text, site=site, offset=offset,
-        reasons=REJECT_REASONS, run_kinds=[r for r in RUN_KINDS if r[0] in qs[key].runs]))
+        reasons=_reasons(), run_kinds=[r for r in RUN_KINDS if r[0] in qs[key].runs]))
 
 
 @app.get("/job", response_class=HTMLResponse)
@@ -113,7 +121,7 @@ def job_partial(request: Request, url: str, queue: str = ""):
         raise HTTPException(404, "job not found")
     qs = _queues()
     return templates.TemplateResponse(request, "job.html", {
-        "request": request, "job": job, "q": qs.get(queue), "reasons": REJECT_REASONS})
+        "request": request, "job": job, "q": qs.get(queue), "reasons": _reasons()})
 
 
 @app.get("/runs", response_class=HTMLResponse)
@@ -140,6 +148,11 @@ def file(path: str):
 
 # -- api ---------------------------------------------------------------------
 
+@app.get("/api/reasons")
+def api_reasons():
+    return {"reasons": _reasons()}
+
+
 @app.get("/api/counts")
 def api_counts():
     conn = get_connection()
@@ -150,7 +163,7 @@ def api_counts():
 async def api_act(request: Request):
     body = await request.json()
     urls, action = body.get("urls") or [], body.get("action")
-    reason = (body.get("reason") or "").strip() or None
+    reason = review.clean_reason(body.get("reason"))
     q = _queues().get(body.get("queue") or "")
     if action not in DECISIONS | OTHER_ACTIONS or not isinstance(urls, list) or not urls:
         raise HTTPException(400, "need urls[] and a known action")
@@ -164,8 +177,8 @@ def _act(urls: list[str], action: str, reason: str | None, q) -> dict:
         try:
             if action in DECISIONS:
                 stage = (q.reject_stage if q else None) if action == "reject" else None
-                review.decide(conn, url, action, stage=stage, reason=reason if action == "reject" else None,
-                              source="web")
+                review.decide(conn, url, action, stage=stage,
+                              reason=reason if action in ("reject", "reason") else None, source="web")
             elif action == "undo":
                 if review.undo(conn, url, source="web") is None:
                     raise ValueError("nothing to undo")

@@ -103,3 +103,9 @@ pre.diff span { display: block; }
 dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); }
 #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: pre-line; max-width: 80vw; z-index: 20; }
 #toast.show { opacity: .95; } #toast.bad { background: var(--bad); color: #fff; }
+
+/* reject reason (local patch #38) */
+#reason { min-width: 16em; }
+form.reason-edit { margin: 4px 0 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+form.reason-edit input { padding: 3px 6px; }
+#reason-dlg input { width: 100%; padding: 6px 8px; font-size: 1rem; }

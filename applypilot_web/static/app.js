@@ -160,19 +160,46 @@
       }
     }
 
-    async function act(action) {
+    const targetRows = () => {
+      const t = selected();
+      return t.length ? t : (cur >= 0 && rows()[cur] ? [rows()[cur]] : []);
+    };
+
+    function rememberReason(reason) {
+      const list = $('#reason-list');
+      if (!reason || !list) return;
+      if ([...list.options].some(o => o.value.toLowerCase() === reason.toLowerCase())) return;
+      const o = document.createElement('option'); o.value = reason; list.prepend(o);
+    }
+
+    function setBadge(row, reason) {
+      const b = $('.rej', row);
+      if (!b) return;
+      b.textContent = `✗ ${b.dataset.stage}${reason ? ': ' + reason : ''}`;
+      b.title = reason || '';
+    }
+
+    async function act(action, opts = {}) {
       if (!actions.includes(action) && action !== 'undo') return;
-      let targets = selected();
-      if (!targets.length && cur >= 0) targets = [rows()[cur]];
+      const targets = opts.rows || targetRows();
       if (!targets.length) { toast('Nothing selected', true); return; }
       const urls = targets.map(r => r.dataset.url);
       if (action === 'mark_applied' && !confirm(`Mark ${urls.length} job(s) as applied?`)) return;
-      const reason = ($('#reason') || {}).value || '';
+      const reason = (opts.reason !== undefined ? opts.reason : (($('#reason') || {}).value || '')).trim();
       const r = await post('/api/act', {urls, action, reason, queue: qkey});
       if (r.error) { toast(r.error, true); return; }
       if (r.errors && r.errors.length) toast(r.errors.join('\n'), true);
+      if (r.done && (action === 'reject' || action === 'reason')) rememberReason(reason);
+      if (r.done && action === 'reason') {
+        // rows stay in the Rejected queue -- just update them
+        toast(reason ? `reason set on ${r.done} job(s): ${reason}` : `reason cleared on ${r.done} job(s)`);
+        lastBatch = urls; undoBtn.classList.remove('hidden');
+        targets.forEach(t => { if (!r.errors.some(e => e.startsWith(t.dataset.url + ':'))) setBadge(t, reason); });
+        if (cur >= 0) show(cur);
+        return;
+      }
       if (r.done) {
-        toast(`${action.replace('_', ' ')}: ${r.done} job(s)`);
+        toast(`${action.replace('_', ' ')}: ${r.done} job(s)${action === 'reject' && reason ? ' — ' + reason : ''}`);
         if (['approve', 'reject', 'send_approve', 'clear', 'send_clear'].includes(action)) {
           lastBatch = urls; undoBtn.classList.remove('hidden');
         }
@@ -191,6 +218,39 @@
       if (r.done) { toast(`Undid ${r.done}; reloading`); setTimeout(() => location.reload(), 400); }
       else toast((r.errors || []).join('\n') || 'nothing to undo', true);
     }
+
+    // Shift+R: ask for a reason for just this reject
+    const dlg = $('#reason-dlg');
+    function rejectWithPrompt() {
+      if (!dlg || !actions.includes('reject')) return;
+      const targets = targetRows();
+      if (!targets.length) { toast('Nothing selected', true); return; }
+      const input = $('#reason-dlg-input');
+      $('#reason-dlg-n').textContent = `${targets.length} job${targets.length > 1 ? 's' : ''}`;
+      input.value = ($('#reason') || {}).value || '';
+      dlg.returnValue = '';
+      dlg.showModal();
+      input.focus(); input.select();
+      dlg.addEventListener('close', () => {
+        if (dlg.returnValue === 'ok') act('reject', {rows: targets, reason: input.value});
+      }, {once: true});
+    }
+
+    // reason edit form inside the detail panel (rejected jobs)
+    detail.addEventListener('submit', async (e) => {
+      const form = e.target.closest('form.reason-edit');
+      if (!form) return;
+      e.preventDefault();
+      const row = rows().find(r => r.dataset.url === form.dataset.url);
+      const reason = form.elements.reason.value.trim();
+      const r = await post('/api/act', {urls: [form.dataset.url], action: 'reason', reason, queue: qkey});
+      if (r.error || (r.errors && r.errors.length)) { toast(r.error || r.errors.join('\n'), true); return; }
+      rememberReason(reason);
+      if (row) setBadge(row, reason);
+      lastBatch = [form.dataset.url]; undoBtn.classList.remove('hidden');
+      toast(reason ? `reason saved: ${reason}` : 'reason cleared');
+      if (cur >= 0) show(cur);
+    });
 
     tbody.addEventListener('click', (e) => {
       const row = e.target.closest('tr[data-url]');
@@ -220,6 +280,7 @@
       else if (k === 'a') act('approve');
       else if (k === 's') act('send_approve');
       else if (k === 'r') act('reject');
+      else if (k === 'R') { e.preventDefault(); rejectWithPrompt(); }
       else if (k === 'u') undoLast();
       else if (k === 'o' && cur >= 0) {
         const a = $('.links a', detail);
