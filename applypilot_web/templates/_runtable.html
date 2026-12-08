@@ -1,0 +1,17 @@
+<table class="runs">
+  <thead><tr><th>#</th><th>Phase</th><th>Status</th><th>Started (UTC)</th><th>Ended</th><th>Exit</th></tr></thead>
+  <tbody>
+  {% for r in history %}
+    <tr class="st-{{ r.status }}">
+      <td><a href="/runs/{{ r.id }}">{{ r.id }}</a></td>
+      <td><a href="/runs/{{ r.id }}">{{ r.label }}</a></td>
+      <td><span class="badge st-{{ r.status }}">{{ r.status }}</span></td>
+      <td>{{ (r.started_at or '')[:19]|replace('T', ' ') }}</td>
+      <td>{{ (r.ended_at or '')[11:19] }}</td>
+      <td>{{ r.exit_code if r.exit_code is not none else '' }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="dim">No runs yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Run #{{ run.id }}{% endblock %}
+{% block main %}
+<section class="panel">
+  <h1>Run #{{ run.id }} — {{ run.label }} <span class="badge st-{{ run.status }}" id="run-status">{{ run.status }}</span>
+    <button id="cancel-run" class="danger small {{ '' if run.status in ('running', 'cancelling') else 'hidden' }}" data-run="{{ run.id }}">Cancel run</button>
+  </h1>
+  <p class="dim">started {{ (run.started_at or '')[:19]|replace('T', ' ') }} UTC
+    {% if run.ended_at %}· ended {{ run.ended_at[11:19] }}{% endif %}
+    {% if run.exit_code is not none %}· exit {{ run.exit_code }}{% endif %}
+    · <code>{{ run.command }} {{ run.args_json }}</code></p>
+  {% if result %}
+    <details {{ 'open' if result.error }}><summary>Result{% if result.error %}: <span class="bad">{{ result.error }}</span>{% endif %}</summary>
+      <pre class="log">{{ result|tojson(indent=2) }}</pre></details>
+  {% endif %}
+  <pre id="log" class="log tall" data-run="{{ run.id }}"></pre>
+  <p class="dim small">{{ run.log_path }}</p>
+</section>
+{% endblock %}
+{% block scripts %}<script>APP.runPage();</script>{% endblock %}

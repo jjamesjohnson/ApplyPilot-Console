@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Board{% endblock %}
+{% block main %}
+<section class="flow">
+  {% set steps = [
+    ('discover', None, ['discover', 'workday']),
+    ('enrich', 'enrich', ['enrich']),
+    ('score', 'score', ['score']),
+    ('review', 'review', []),
+    ('tailor', 'tailor', ['tailor', 'tailor_cover_pdf']),
+    ('send', 'send', ['cover', 'pdf']),
+    ('ready', 'ready', ['apply']),
+  ] %}
+  {% for name, qk, kinds in steps %}
+    <div class="step {{ 'gate' if qk in ('review', 'send') }}">
+      {% if qk %}
+        <a class="count" href="/q/{{ qk }}"><b data-count="{{ qk }}">{{ counts[qk] }}</b><span>{{ qs[qk].title }}</span></a>
+      {% else %}
+        <div class="count source"><b>＋</b><span>Find new jobs</span></div>
+      {% endif %}
+      {% if qk in ('review', 'send') %}<div class="gate-tag">you decide</div>{% endif %}
+      <div class="run-buttons">
+        {% for k, label, blurb in run_kinds if k in kinds %}
+          <button class="run" data-kind="{{ k }}" title="{{ blurb }}">▶ {{ label }}</button>
+        {% endfor %}
+      </div>
+    </div>
+    {% if not loop.last %}<div class="arrow">→</div>{% endif %}
+  {% endfor %}
+  <div class="arrow">→</div>
+  <div class="step end">
+    <a class="count" href="/q/applied"><b data-count="applied">{{ counts['applied'] }}</b><span>Applied</span></a>
+    <a class="count small" href="/q/failed"><b data-count="failed">{{ counts['failed'] }}</b><span>Apply failed</span></a>
+  </div>
+</section>
+
+<section class="cols">
+  <div class="panel">
+    <h2>Run a phase</h2>
+    {% include "_runform.html" %}
+  </div>
+  <div class="panel grow">
+    <h2>Live log {% if active_run %}<a href="/runs/{{ active_run }}">#{{ active_run }}</a>{% endif %}
+      <button id="cancel-run" class="danger small {{ '' if active_run else 'hidden' }}" data-run="{{ active_run or '' }}">Cancel run</button></h2>
+    <pre id="log" class="log" data-run="{{ active_run or (history[0].id if history else '') }}"></pre>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Recent runs <a class="dim small" href="/runs">all</a></h2>
+  {% include "_runtable.html" %}
+</section>
+{% endblock %}
+{% block scripts %}<script>APP.board();</script>{% endblock %}

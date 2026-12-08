@@ -1,0 +1,21 @@
+<form id="runform" class="runform" autocomplete="off">
+  <label>Phase
+    <select name="kind">
+      {% for k, label, blurb in run_kinds %}<option value="{{ k }}">{{ label }} — {{ blurb }}</option>{% endfor %}
+    </select>
+  </label>
+  <div class="opts">
+    <label data-for="score tailor cover tailor_cover_pdf apply">Min score <input name="min_score" type="number" min="1" max="10" value="{{ min_score }}"></label>
+    <label data-for="discover enrich apply">Workers <input name="workers" type="number" min="1" max="8" value="1"></label>
+    <label data-for="tailor cover tailor_cover_pdf">Validation
+      <select name="validation"><option>normal</option><option>strict</option><option>lenient</option></select></label>
+    <label data-for="workday">Sites <input name="boards" type="number" min="1" max="500" placeholder="default"></label>
+    <label data-for="apply">Limit <input name="limit" type="number" min="1" max="50" value="1"></label>
+    <label data-for="apply">Model <input name="model" value="haiku" size="8"></label>
+    <label data-for="apply" class="check"><input name="dry_run" type="checkbox" checked> Dry run (fill forms, never submit)</label>
+    <label data-for="apply" class="check"><input name="headless" type="checkbox"> Headless Chrome</label>
+  </div>
+  <button type="submit" class="primary">▶ Start</button>
+  <p class="dim small">One run at a time. Reviewing and rejecting work while a run is going; tailor, cover and apply
+    re-check each job right before working on it.</p>
+</form>

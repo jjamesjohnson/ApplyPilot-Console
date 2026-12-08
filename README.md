@@ -8,9 +8,57 @@ Runs the locally patched ApplyPilot from Windmill. See [DEPLOY.md](DEPLOY.md) fo
 | `windmill/f/applypilot/` | Windmill scripts with `def main(...)`. Standard library only; each runs the runner in ApplyPilot's own Python environment. |
 | `vendor/` | The patched ApplyPilot 0.3.0 and the exact dependency versions (made by `docker/vendor.sh`). |
 | `docker/` | Worker image (Chrome, Node, Claude Code, Python 3.13 venv) and a docker compose service. |
+| `applypilot_web/` | **Local web console** (FastAPI, no JS build). Runs each phase, shows the live log, and lets you approve / reject jobs between phases. See below. |
+| `bin/applypilot-web` | Starts the console (creates `.venv` on first use). |
 | `tests/smoke.sh` | Offline checks against a copy of a data folder. Never starts Chrome or Claude. |
+| `tests/test_gates.py`, `tests/test_web.py` | Offline pytest for the reject / send gates and the console, against a copy of the data folder. |
 
 Why a subprocess instead of `import applypilot` inside Windmill: Windmill installs imports from PyPI,
 which would replace the patched code with stock 0.3.0. A subprocess also avoids Python version
 mismatches, and keeps ApplyPilot's signal handlers, Chrome cleanup and live terminal display away from
 the worker.
+
+## Web console (run on the Mac)
+
+```bash
+~/applypilot-windmill/bin/applypilot-web            # http://127.0.0.1:8765/ opens in the browser
+bin/applypilot-web --port 8800 --min-score 8 --no-open
+```
+
+The pipeline and where you can step in:
+
+```
+discover → enrich → score → [REVIEW: approve/reject] → tailor → cover → pdf → [SEND: approve/reject] → apply
+   └─ reject ─┴─ reject ─┘
+```
+
+- **Reject at any phase.** A rejected job is skipped by every later phase, whatever the gates say
+  (enrich, score, tailor, cover and apply all check it). Pick a reason; it is stored with the phase.
+- **Review gate** (`require_approval: true` in `searches.yaml`): tailor, cover and apply only use approved jobs.
+- **Send gate** (`require_send_approval: true`): apply only uses jobs you approved after reading the
+  tailored resume (shown as a diff against your base resume) and the cover letter.
+- **Undo**: every decision is logged in the `job_events` table with the previous values; `u` (or the
+  Undo button) walks back one decision at a time.
+- **Runs**: one at a time, as a subprocess (`python -m applypilot_windmill …`) with a live log.
+  Cancel sends SIGINT, then SIGTERM after 20 s. History is in `<data>/web.db`, logs are in `<data>/logs/web/`.
+  tailor and cover check each job again right before the LLM call, so rejecting during a run saves tokens.
+- **Apply** defaults to a dry run (fills the forms, never clicks Submit) with a visible Chrome window.
+- **Side queues**: enrichment errors (retry), "not enrichable" (sites enrichment skips, e.g. Glassdoor,
+  with no description, so they can never be scored), scored below the minimum, automatically filtered
+  (exclude_titles / min_salary / clearance), rejected (clear / undo), failed applies (retry / mark applied).
+- Keys on a queue page: `j`/`k` move, `x` select, `a` approve, `s` approve to send, `r` reject,
+  `u` undo, `o` open the posting, `?` help.
+- Security: it binds to 127.0.0.1 only and rejects requests whose Host header is not localhost
+  (blocks DNS rebinding). Every POST needs the per-process CSRF token that the pages embed.
+
+The patched ApplyPilot is installed **editable** from `vendor/applypilot` into pyenv 3.13.0
+(`pip install --no-deps -e vendor/applypilot`), so the `applypilot` CLI, the Windmill runner and the
+console all run the same code. Local patches are logged in `~/.applypilot/BUGS.md` (#35 = reject / send gates).
+
+Tests (offline, against a copy of `~/.applypilot`):
+
+```bash
+PYTHONPATH=$PWD .venv/bin/python -m pytest tests/ -q
+bash tests/smoke.sh
+```
+

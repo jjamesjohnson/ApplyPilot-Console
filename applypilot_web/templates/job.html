@@ -1,0 +1,58 @@
+<div class="job" data-url="{{ job.url }}">
+  <h2>{{ job.title or '(no title)' }}</h2>
+  <p class="meta">
+    <span class="score s{{ job.fit_score if job.fit_score is not none else 'x' }}">{{ job.fit_score if job.fit_score is not none else '–' }}</span>
+    {{ job.site or '?' }} · {{ job.location or '—' }} ·
+    <span class="pay">{{ job.salary or 'pay not posted' }}</span>
+  </p>
+  <p class="links">
+    <a href="{{ job.url|href }}" target="_blank" rel="noopener noreferrer">posting ↗</a>
+    {% if job.application_url and job.application_url != job.url %}
+      · <a href="{{ job.application_url|href }}" target="_blank" rel="noopener noreferrer">apply page ↗</a>{% endif %}
+  </p>
+  <p class="status">
+    review: <b>{{ job.review_status or 'undecided' }}</b>
+    {% if job.review_status == 'rejected' %}at <b>{{ job.rejected_stage or '?' }}</b>{% if job.reject_reason %} — {{ job.reject_reason }}{% endif %}{% endif %}
+    · send: <b>{{ job.send_status or '—' }}</b>
+    {% if job.apply_status %}· apply: <b>{{ job.apply_status }}</b>{% if job.apply_error %} ({{ job.apply_error }}){% endif %}{% endif %}
+    {% if job.applied_at %}· applied {{ job.applied_at[:10] }}{% endif %}
+  </p>
+
+  {% if job.matched or job.why %}
+    <div class="reasoning">
+      {% if job.matched %}<p class="matched">{{ job.matched }}</p>{% endif %}
+      {% if job.why %}<p class="why">{{ job.why }}</p>{% endif %}
+    </div>
+  {% endif %}
+
+  {% if job.resume_text or job.cover_text %}
+    <div class="tabs">
+      {% if job.resume_diff %}<button data-tab="diff" class="on">Resume changes</button>{% endif %}
+      {% if job.resume_text %}<button data-tab="resume" class="{{ '' if job.resume_diff else 'on' }}">Tailored resume</button>{% endif %}
+      {% if job.cover_text %}<button data-tab="cover">Cover letter</button>{% endif %}
+      <button data-tab="desc">Description</button>
+      <span class="grow"></span>
+      {% if job.resume_pdf %}<a href="/file?path={{ job.resume_pdf|urlencode }}" target="_blank">resume PDF ↗</a>{% endif %}
+      {% if job.cover_pdf %}<a href="/file?path={{ job.cover_pdf|urlencode }}" target="_blank">letter PDF ↗</a>{% endif %}
+    </div>
+    {% if job.resume_diff %}
+      <pre class="tab diff" data-tab="diff">{% for kind, line in job.resume_diff %}<span class="d{{ {'+': 'add', '-': 'del', '~': 'gap', ' ': 'eq'}[kind] }}">{{ kind if kind in '+-' else ' ' }} {{ line or ' ' }}</span>{% endfor %}</pre>
+    {% endif %}
+    {% if job.resume_text %}<pre class="tab doc {{ '' if not job.resume_diff else 'hidden' }}" data-tab="resume">{{ job.resume_text }}</pre>{% endif %}
+    {% if job.cover_text %}<pre class="tab doc hidden" data-tab="cover">{{ job.cover_text }}</pre>{% endif %}
+    <div class="tab desc hidden" data-tab="desc">{{ job.full_description }}</div>
+  {% else %}
+    <h3>Description</h3>
+    <div class="desc">{{ job.full_description or '(no description yet — enrichment has not run for this job)' }}</div>
+  {% endif %}
+
+  {% if job.events %}
+    <h3>History</h3>
+    <ul class="events">
+      {% for e in job.events %}
+        <li><span class="dim">{{ e.at[:16]|replace('T', ' ') }}</span> {{ e.action }}{% if e.stage %} @{{ e.stage }}{% endif %}{% if e.reason and e.action != 'undo' %} — {{ e.reason }}{% endif %} <span class="dim">({{ e.source }})</span></li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+  <p class="dim small">{{ job.url }}</p>
+</div>

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf" content="{{ csrf }}">
+<title>{% block title %}ApplyPilot{% endblock %} · ApplyPilot console</title>
+<link rel="icon" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="{% block bodyclass %}{% endblock %}">
+<header class="top">
+  <a class="brand" href="/">ApplyPilot <span class="dim">console {{ version }}</span></a>
+  <nav class="queues">
+    {% for k, q in qs.items() if q.group == 'flow' %}
+      <a href="/q/{{ k }}" class="{{ 'on' if (q_key|default('')) == k }}">{{ q.title.split(',')[0] }} <b data-count="{{ k }}">{{ counts[k] }}</b></a>
+    {% endfor %}
+    <span class="sep"></span>
+    {% for k, q in qs.items() if q.group == 'side' %}
+      <a href="/q/{{ k }}" class="side {{ 'on' if (q_key|default('')) == k }}">{{ q.title }} <b data-count="{{ k }}">{{ counts[k] }}</b></a>
+    {% endfor %}
+    <a href="/runs" class="side">Runs</a>
+  </nav>
+  <div class="gates">
+    review gate <b class="{{ 'ok' if review_gate else 'warn' }}">{{ 'on' if review_gate else 'off' }}</b> ·
+    send gate <b class="{{ 'ok' if send_gate else 'warn' }}">{{ 'on' if send_gate else 'off' }}</b> ·
+    min score <b>{{ min_score }}</b>
+    <a id="active-run" href="{{ '/runs/%d' % active_run if active_run else '#' }}" class="{{ '' if active_run else 'hidden' }}">● run #<span>{{ active_run }}</span> running</a>
+  </div>
+</header>
+<main>{% block main %}{% endblock %}</main>
+<div id="toast"></div>
+<script src="/static/app.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

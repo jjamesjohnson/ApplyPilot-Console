@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Runs{% endblock %}
+{% block main %}
+<section class="panel">
+  <h1>Runs</h1>
+  {% include "_runtable.html" %}
+  <p class="dim small">Logs: {{ data_dir }}/logs/web/</p>
+</section>
+{% endblock %}

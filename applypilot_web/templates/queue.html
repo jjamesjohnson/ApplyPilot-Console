@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{{ q.title }}{% endblock %}
+{% block bodyclass %}queue-page{% endblock %}
+{% block main %}
+<div class="queue-head">
+  <div>
+    <h1>{{ q.title }} <span class="dim">{{ total }}</span></h1>
+    <p class="dim">{{ q.blurb }}</p>
+  </div>
+  <div class="run-buttons">
+    {% for k, label, blurb in run_kinds %}
+      <button class="run" data-kind="{{ k }}" data-quick="1" title="{{ blurb }}">▶ {{ label }}</button>
+    {% endfor %}
+  </div>
+</div>
+
+<form class="filters" method="get">
+  <input name="text" value="{{ text }}" placeholder="filter title / site / location" size="30">
+  <select name="site" onchange="this.form.submit()">
+    <option value="">all sources</option>
+    {% for s in sites %}<option {{ 'selected' if s == site }}>{{ s }}</option>{% endfor %}
+  </select>
+  <button>Filter</button>
+  {% if text or site %}<a href="/q/{{ q.key }}">clear</a>{% endif %}
+</form>
+
+<div class="bulk" id="bulk" data-queue="{{ q.key }}">
+  <label class="check"><input type="checkbox" id="select-all"> all shown</label>
+  <span id="sel-count" class="dim">0 selected</span>
+  {% if 'approve' in q.actions %}<button data-act="approve" class="ok">Approve <kbd>a</kbd></button>{% endif %}
+  {% if 'send_approve' in q.actions %}<button data-act="send_approve" class="ok">Approve to send <kbd>s</kbd></button>{% endif %}
+  {% if 'reject' in q.actions %}
+    <button data-act="reject" class="danger">Reject <kbd>r</kbd></button>
+    <select id="reason"><option value="">reason (optional)</option>
+      {% for r in reasons %}<option>{{ r }}</option>{% endfor %}</select>
+  {% endif %}
+  {% if 'clear' in q.actions %}<button data-act="clear">{{ 'Un-approve' if q.key == 'tailor' else 'Clear decision' }}</button>{% endif %}
+  {% if 'send_clear' in q.actions %}<button data-act="send_clear">Back to send review</button>{% endif %}
+  {% if 'undo' in q.actions %}<button data-act="undo">Undo last decision</button>{% endif %}
+  {% if 'retry_enrich' in q.actions %}<button data-act="retry_enrich">Retry enrichment</button>{% endif %}
+  {% if 'retry_apply' in q.actions %}<button data-act="retry_apply">Retry apply</button>{% endif %}
+  {% if 'mark_applied' in q.actions %}<button data-act="mark_applied">Mark applied</button>{% endif %}
+  <span class="grow"></span>
+  <button id="undo-last" class="hidden" title="undo the last action on this page">↶ Undo <kbd>u</kbd></button>
+  <span class="dim small keys"><kbd>j</kbd>/<kbd>k</kbd> move · <kbd>x</kbd> select · <kbd>o</kbd> open posting · <kbd>?</kbd> keys</span>
+</div>
+
+<div class="split">
+  <div class="list">
+    <table class="jobs" id="jobs">
+      <thead><tr><th></th><th>Score</th><th>Title</th><th>Source</th><th>Location</th><th>Pay</th><th></th></tr></thead>
+      <tbody>
+      {% for j in jobs %}
+        <tr data-url="{{ j.url }}" tabindex="-1">
+          <td><input type="checkbox" class="sel"></td>
+          <td class="score s{{ j.fit_score if j.fit_score is not none else 'x' }}">{{ j.fit_score if j.fit_score is not none else '–' }}</td>
+          <td class="title">{{ j.title or '(no title)' }}</td>
+          <td>{{ j.site or '' }}</td>
+          <td class="loc">{{ (j.location or '')[:40] }}</td>
+          <td class="pay">{{ (j.salary or '')[:28] }}</td>
+          <td class="flags">
+            {% if j.tailored_resume_path %}<span class="badge ok" title="tailored resume">R</span>{% endif %}
+            {% if j.cover_letter_path %}<span class="badge ok" title="cover letter">C</span>{% endif %}
+            {% if j.review_status == 'approved' %}<span class="badge ok">approved</span>{% endif %}
+            {% if j.send_status == 'approved' %}<span class="badge ok">send ok</span>{% endif %}
+            {% if j.review_status == 'rejected' %}<span class="badge bad" title="{{ j.reject_reason or '' }}">✗ {{ j.rejected_stage or '' }}{{ ': ' ~ j.reject_reason if j.reject_reason }}</span>{% endif %}
+            {% if (j.tailor_attempts or 0) >= 5 and not j.tailored_resume_path %}<span class="badge warn">tailor gave up</span>{% endif %}
+            {% if j.apply_error %}<span class="badge warn" title="{{ j.apply_error }}">{{ j.apply_error[:30] }}</span>{% endif %}
+            {% if j.detail_error %}<span class="badge warn" title="{{ j.detail_error }}">{{ j.detail_error[:30] }}</span>{% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="dim empty">Nothing here.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if total > offset + jobs|length %}
+      <p class="dim">Showing {{ offset + 1 }}–{{ offset + jobs|length }} of {{ total }}.
+        <a href="?text={{ text|urlencode }}&site={{ site|urlencode }}&offset={{ offset + jobs|length }}">next page</a></p>
+    {% endif %}
+  </div>
+  <aside class="detail" id="detail"><p class="dim">Select a job (<kbd>j</kbd>/<kbd>k</kbd> or click) to see the details.</p></aside>
+</div>
+
+<dialog id="keys">
+  <h3>Keys</h3>
+  <table>
+    <tr><td><kbd>j</kbd> / <kbd>k</kbd></td><td>next / previous job</td></tr>
+    <tr><td><kbd>x</kbd></td><td>select / unselect the current job</td></tr>
+    <tr><td><kbd>a</kbd></td><td>approve (selected jobs, or the current one)</td></tr>
+    <tr><td><kbd>s</kbd></td><td>approve to send</td></tr>
+    <tr><td><kbd>r</kbd></td><td>reject (uses the reason picked in the bar)</td></tr>
+    <tr><td><kbd>u</kbd></td><td>undo the last action on this page</td></tr>
+    <tr><td><kbd>o</kbd></td><td>open the posting in a new tab</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>close this</td></tr>
+  </table>
+</dialog>
+{% endblock %}
+{% block scripts %}<script>APP.queue({{ q.actions|tojson }});</script>{% endblock %}
