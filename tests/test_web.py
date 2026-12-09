@@ -48,6 +48,16 @@ def test_pages(client):
         assert client.get(path).status_code == 200, path
 
 
+def test_header_run_indicator(client):
+    r = client.get("/api/counts").json()
+    assert "last_run" in r and "active_run" in r
+    html = client.get("/").text
+    assert 'id="active-run"' in html
+    if r["last_run"]:
+        assert f'/runs/{r["last_run"]["id"]}' in html
+        assert set(r["last_run"]) == {"id", "label", "status", "ended_at"}
+
+
 def test_guards(client):
     from fastapi.testclient import TestClient
 

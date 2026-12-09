@@ -23,7 +23,7 @@ button.ok { border-color: var(--ok); color: var(--ok); } button.danger { border-
 button.small { padding: 2px 8px; font-size: 12px; margin-left: 8px; }
 input, select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
 
-header.top { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+header.top { flex: none; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); z-index: 5; }
 .brand { font-weight: 700; color: var(--ink); }
 nav.queues { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; flex: 1; }
 nav.queues a { padding: 3px 8px; border-radius: 6px; color: var(--ink); font-size: 13px; }
@@ -33,8 +33,17 @@ nav.queues b { font-weight: 600; color: var(--blue); margin-left: 2px; }
 nav .sep { width: 1px; height: 18px; background: var(--line); margin: 0 6px; }
 .gates { font-size: 12px; color: var(--dim); }
 .gates b.ok { color: var(--ok); } .gates b.warn { color: var(--warn); }
-#active-run { margin-left: 8px; color: var(--ok); font-weight: 600; }
-main { padding: 16px; }
+#active-run { margin-left: 8px; font-weight: 600; color: var(--dim); }
+#active-run.running { color: var(--blue); }
+#active-run.st-ok { color: var(--ok); } #active-run.st-error { color: var(--bad); }
+#active-run.st-cancelled, #active-run.st-interrupted, #active-run.st-cancelling { color: var(--warn); }
+/* App shell: the window never scrolls. The header stays put and <main> (or, on .fit pages, the
+   panels inside it) scrolls, so the run buttons and queue actions stay on screen. */
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; overflow: hidden; }
+main { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
+body.fit main { display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+body.fit main > * { flex: none; }
 
 .flow { display: flex; align-items: stretch; gap: 6px; overflow-x: auto; padding: 10px 2px 6px; }
 .step { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-width: 128px; display: flex; flex-direction: column; gap: 8px; position: relative; }
@@ -58,7 +67,26 @@ button.run { font-size: 12px; padding: 3px 8px; }
 .runform .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .runform .opts label.check { grid-column: span 2; }
 pre.log { background: #0f1218; color: #cfd6e4; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 10px; border-radius: 8px; height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; margin: 0; }
-pre.log.tall { height: calc(100vh - 260px); }
+pre.log.result { height: auto; max-height: 30vh; }
+
+/* board: flow on top; form | (live log over recent runs) fill the rest */
+.board-page .flow { padding-bottom: 0; }
+.board-page main > .board-body { flex: 1; min-height: 0; display: flex; gap: 16px; align-items: stretch; }
+.board-body .panel { margin: 0; }
+.runform-panel { flex: none; overflow: auto; }
+.board-body .stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.log-panel { flex: 1 1 60%; min-height: 160px; display: flex; flex-direction: column; }
+.log-panel pre.log { flex: 1; height: auto; min-height: 0; }
+.runs-panel { flex: 0 1 auto; max-height: 40%; min-height: 90px; overflow: auto; }
+.runs-panel thead th { position: sticky; top: -14px; background: var(--panel); }
+form.runform.flash { animation: flash 1s ease-out; }
+@keyframes flash { from { box-shadow: 0 0 0 4px var(--cur); } to { box-shadow: 0 0 0 4px transparent; } }
+
+/* run page: the log fills the panel */
+.run-page main > .run-panel { flex: 1; min-height: 0; margin: 0; display: flex; flex-direction: column; }
+.run-panel > * { flex: none; }
+.run-panel details { overflow: auto; max-height: 35vh; }
+.run-panel pre.log.tall { flex: 1; height: auto; min-height: 120px; }
 
 table { border-collapse: collapse; width: 100%; }
 th { text-align: left; font-size: 12px; color: var(--dim); font-weight: 500; border-bottom: 1px solid var(--line); padding: 4px 6px; }
@@ -69,12 +97,13 @@ td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .badge.warn, .badge.st-cancelled, .badge.st-interrupted, .badge.st-cancelling { background: var(--warnbg); color: var(--warn); }
 .badge.st-running { background: var(--cur); color: var(--blue); }
 
-.queue-page main { padding-bottom: 0; }
 .queue-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .filters { display: flex; gap: 6px; align-items: center; margin: 8px 0; }
 .bulk { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
 .bulk .keys { margin-left: 8px; }
-.split { display: grid; grid-template-columns: minmax(420px, 46%) 1fr; gap: 12px; margin-top: 10px; height: calc(100vh - 230px); }
+.split { display: grid; grid-template-columns: minmax(420px, 46%) 1fr; gap: 12px; }
+.queue-page main > .split { flex: 1; min-height: 0; }
+.queue-page main > .filters { margin: 0; }
 .list { overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .list thead th { position: sticky; top: 0; background: var(--panel); }
 .jobs tr[data-url] { cursor: pointer; }
@@ -109,3 +138,19 @@ dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--p
 form.reason-edit { margin: 4px 0 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 form.reason-edit input { padding: 3px 6px; }
 #reason-dlg input { width: 100%; padding: 6px 8px; font-size: 1rem; }
+
+/* Short or narrow windows: give up on the fixed shell and let the page scroll normally. */
+@media (max-height: 560px), (max-width: 860px) {
+  body { overflow: visible; display: block; }
+  html, body { height: auto; }
+  main, body.fit main { display: block; overflow: visible; }
+  body.fit main > * { margin-bottom: 10px; }
+  header.top { position: sticky; top: 0; }
+  .board-body, .board-body .stack { display: block; }
+  .board-body .panel { margin-bottom: 16px; }
+  .log-panel pre.log { height: 360px; }
+  .runs-panel { max-height: none; }
+  .queue-page main > .split { height: 80vh; }
+  .split { grid-template-columns: 1fr; }
+  .run-panel pre.log.tall { height: 60vh; }
+}

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Board{% endblock %}
+{% block bodyclass %}fit board-page{% endblock %}
 {% block main %}
 <section class="flow">
   {% set steps = [
@@ -34,21 +35,22 @@
   </div>
 </section>
 
-<section class="cols">
-  <div class="panel">
+<section class="board-body">
+  <div class="panel runform-panel">
     <h2>Run a phase</h2>
     {% include "_runform.html" %}
   </div>
-  <div class="panel grow">
-    <h2>Live log {% if active_run %}<a href="/runs/{{ active_run }}">#{{ active_run }}</a>{% endif %}
-      <button id="cancel-run" class="danger small {{ '' if active_run else 'hidden' }}" data-run="{{ active_run or '' }}">Cancel run</button></h2>
-    <pre id="log" class="log" data-run="{{ active_run or (history[0].id if history else '') }}"></pre>
+  <div class="stack">
+    <div class="panel log-panel">
+      <h2>Live log {% if active_run %}<a href="/runs/{{ active_run }}">#{{ active_run }}</a>{% endif %}
+        <button id="cancel-run" class="danger small {{ '' if active_run else 'hidden' }}" data-run="{{ active_run or '' }}">Cancel run</button></h2>
+      <pre id="log" class="log" data-run="{{ active_run or (history[0].id if history else '') }}"></pre>
+    </div>
+    <section class="panel runs-panel">
+      <h2>Recent runs <a class="dim small" href="/runs">all</a></h2>
+      {% include "_runtable.html" %}
+    </section>
   </div>
-</section>
-
-<section class="panel">
-  <h2>Recent runs <a class="dim small" href="/runs">all</a></h2>
-  {% include "_runtable.html" %}
 </section>
 {% endblock %}
 {% block scripts %}<script>APP.board();</script>{% endblock %}

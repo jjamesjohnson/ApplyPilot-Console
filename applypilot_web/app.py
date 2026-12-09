@@ -82,12 +82,19 @@ async def local_only(request: Request, call_next):
     return await call_next(request)
 
 
+def _last_run() -> dict | None:
+    """Newest run (the active one while a run is going), trimmed for the header bar."""
+    last = runs.history(1)
+    return {k: last[0][k] for k in ("id", "label", "status", "ended_at")} if last else None
+
+
 def _ctx(request: Request, **kw) -> dict:
     conn = get_connection()
     qs = _queues()
     return {"request": request, "csrf": CSRF, "version": __version__, "qs": qs, "counts": counts(conn, qs),
             "review_gate": review.required(), "send_gate": review.send_required(),
-            "min_score": SETTINGS["min_score"], "active_run": runs.active_id(), "data_dir": str(APP_DIR), **kw}
+            "min_score": SETTINGS["min_score"], "active_run": runs.active_id(), "last_run": _last_run(),
+            "data_dir": str(APP_DIR), **kw}
 
 
 def _queues():
@@ -156,7 +163,7 @@ def api_reasons():
 @app.get("/api/counts")
 def api_counts():
     conn = get_connection()
-    return {"counts": counts(conn, _queues()), "active_run": runs.active_id()}
+    return {"counts": counts(conn, _queues()), "active_run": runs.active_id(), "last_run": _last_run()}
 
 
 @app.post("/api/act")

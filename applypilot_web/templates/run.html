@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Run #{{ run.id }}{% endblock %}
+{% block bodyclass %}fit run-page{% endblock %}
 {% block main %}
-<section class="panel">
+<section class="panel run-panel">
   <h1>Run #{{ run.id }} — {{ run.label }} <span class="badge st-{{ run.status }}" id="run-status">{{ run.status }}</span>
     <button id="cancel-run" class="danger small {{ '' if run.status in ('running', 'cancelling') else 'hidden' }}" data-run="{{ run.id }}">Cancel run</button>
   </h1>
@@ -11,7 +12,7 @@
     · <code>{{ run.command }} {{ run.args_json }}</code></p>
   {% if result %}
     <details {{ 'open' if result.error }}><summary>Result{% if result.error %}: <span class="bad">{{ result.error }}</span>{% endif %}</summary>
-      <pre class="log">{{ result|tojson(indent=2) }}</pre></details>
+      <pre class="log result">{{ result|tojson(indent=2) }}</pre></details>
   {% endif %}
   <pre id="log" class="log tall" data-run="{{ run.id }}"></pre>
   <p class="dim small">{{ run.log_path }}</p>

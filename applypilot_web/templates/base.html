@@ -25,7 +25,11 @@
     review gate <b class="{{ 'ok' if review_gate else 'warn' }}">{{ 'on' if review_gate else 'off' }}</b> ·
     send gate <b class="{{ 'ok' if send_gate else 'warn' }}">{{ 'on' if send_gate else 'off' }}</b> ·
     min score <b>{{ min_score }}</b>
-    <a id="active-run" href="{{ '/runs/%d' % active_run if active_run else '#' }}" class="{{ '' if active_run else 'hidden' }}">● run #<span>{{ active_run }}</span> running</a>
+    {% set lr = last_run %}
+    <a id="active-run" href="{{ '/runs/%d' % lr.id if lr else '#' }}" title="{{ lr.label if lr else '' }}"
+       class="{{ 'running' if active_run else ('st-' ~ lr.status if lr else 'hidden') }}">
+      {%- if active_run %}● run #{{ active_run }} running{% elif lr %}last run #{{ lr.id }} {{ lr.status }}{% endif -%}
+    </a>
   </div>
 </header>
 <main>{% block main %}{% endblock %}</main>

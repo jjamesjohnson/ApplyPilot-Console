@@ -25,17 +25,89 @@
     toastTimer = setTimeout(() => { t.className = ''; }, bad ? 6000 : 2500);
   }
 
+  // -- header bar: queue counts + run indicator ---------------------------------
+  // One poller for every page: fast while a run is going, slow when idle, immediately when the tab
+  // comes back or a page sees a run end. A run that ends updates the counts, swaps "running" for its
+  // final status, and says so once (toast + "app:runfinished" event for the page).
+  const header = {active: null, lastId: 0, announced: new Set(), timer: null};
+
+  function renderRunPill(r) {
+    const a = $('#active-run');
+    if (!a) return;
+    const last = r.last_run;
+    if (r.active_run) {
+      a.className = 'running';
+      a.href = `/runs/${r.active_run}`;
+      a.textContent = `● run #${r.active_run} running`;
+      a.title = last && last.id === r.active_run ? last.label : '';
+    } else if (last) {
+      a.className = `st-${last.status}`;
+      a.href = `/runs/${last.id}`;
+      a.textContent = `last run #${last.id} ${last.status}`;
+      a.title = last.label || '';
+    } else {
+      a.className = 'hidden';
+    }
+  }
+
+  function refreshRunTables() {
+    // board + runs page: reload the run history table from the page itself
+    const t = $('table.runs');
+    if (!t) return;
+    fetch(location.pathname).then(r => r.text()).then(html => {
+      const fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('table.runs');
+      if (fresh) t.replaceWith(fresh);
+    }).catch(() => {});
+  }
+
+  function runFinished(id, last) {
+    if (header.announced.has(id)) return;
+    header.announced.add(id);
+    const st = last && last.id === id ? last.status : 'finished';
+    const reload = document.body.classList.contains('queue-page') ? ' — reload to refresh this list' : '';
+    toast(`Run #${id} ${last && last.id === id ? `(${last.label}) ` : ''}${st}${reload}`, st === 'error');
+    refreshRunTables();
+    document.dispatchEvent(new CustomEvent('app:runfinished', {detail: {id, status: st}}));
+  }
+
   async function refreshCounts() {
+    clearTimeout(header.timer);
+    let r = null;
     try {
-      const r = await (await fetch('/api/counts')).json();
+      r = await (await fetch('/api/counts', {cache: 'no-store'})).json();
       for (const [k, v] of Object.entries(r.counts)) $$(`[data-count="${k}"]`).forEach(e => { e.textContent = v; });
-      const a = $('#active-run');
-      if (a) {
-        a.classList.toggle('hidden', !r.active_run);
-        if (r.active_run) { a.href = `/runs/${r.active_run}`; $('span', a).textContent = r.active_run; }
-      }
-      return r;
-    } catch (_) { return null; }
+      renderRunPill(r);
+      const last = r.last_run;
+      // ended since the last look: the run we saw going, or a newer one that came and went between polls
+      if (header.active && header.active !== r.active_run) runFinished(header.active, last);
+      if (last && !r.active_run && last.id > header.lastId) runFinished(last.id, last);
+      if (r.active_run && r.active_run !== header.active) refreshRunTables();
+      header.active = r.active_run || null;
+      if (last) header.lastId = Math.max(header.lastId, last.id);
+    } catch (_) { /* server restarting; try again on the next tick */ }
+    header.timer = setTimeout(refreshCounts, header.active ? 2000 : 10000);
+    return r;
+  }
+
+  function startHeader() {
+    const a = $('#active-run');
+    const id = a ? Number(a.getAttribute('href').split('/').pop()) || 0 : 0;
+    header.active = a && a.classList.contains('running') ? id || null : null;
+    header.lastId = id;
+    header.timer = setTimeout(refreshCounts, header.active ? 2000 : 10000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCounts(); });
+  }
+
+  // Scroll `el` into view inside its own scroll box only. Element.scrollIntoView() also scrolls every
+  // scrollable ancestor (the window too), which pushed the header and the run buttons off screen.
+  function keepVisible(el, box) {
+    if (!el || !box) return;
+    const head = $('thead', box);
+    const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const top = b.top + box.clientTop + (head ? head.offsetHeight : 0);
+    const bottom = b.top + box.clientTop + box.clientHeight;
+    if (r.top < top) box.scrollTop -= top - r.top;
+    else if (r.bottom > bottom) box.scrollTop += r.bottom - bottom;
   }
 
   // -- live log (SSE) ---------------------------------------------------------
@@ -90,8 +162,8 @@
     showOpts();
     $$('button.run').forEach(b => b.addEventListener('click', () => {
       form.kind.value = b.dataset.kind; showOpts();
-      form.scrollIntoView({behavior: 'smooth', block: 'center'});
-      form.querySelector('button[type=submit]').focus();
+      form.classList.remove('flash'); void form.offsetWidth; form.classList.add('flash');
+      form.querySelector('button[type=submit]').focus({preventScroll: true});
     }));
     let es = null;
     const watch = (id, active) => {
@@ -114,8 +186,7 @@
       if (id) { watch(id, true); refreshCounts(); }
     });
     wireCancel();
-    if (pre.dataset.run) watch(pre.dataset.run, !!document.querySelector('#active-run:not(.hidden)'));
-    setInterval(refreshCounts, 5000);
+    if (pre.dataset.run) watch(pre.dataset.run, !!document.querySelector('#active-run.running'));
   }
 
   // -- run page ---------------------------------------------------------------
@@ -125,6 +196,7 @@
     follow(pre.dataset.run, pre, (st) => {
       const s = $('#run-status'); s.textContent = st; s.className = `badge st-${st}`;
       $('#cancel-run').classList.add('hidden');
+      refreshCounts();
     });
   }
 
@@ -147,7 +219,7 @@
       cur = Math.max(0, Math.min(i, rs.length - 1));
       rs.forEach((r, k) => r.classList.toggle('cur', k === cur));
       const row = rs[cur];
-      row.scrollIntoView({block: 'nearest'});
+      keepVisible(row, tbody.closest('.list'));
       const url = row.dataset.url;
       const html = await (await fetch(`/job?url=${encodeURIComponent(url)}&queue=${qkey}`)).text();
       if (rows()[cur] === row) {
@@ -290,8 +362,8 @@
     });
 
     if (rows().length) show(0);
-    setInterval(refreshCounts, 10000);
   }
 
-  window.APP = {board, queue, runPage, toast};
+  startHeader();
+  window.APP = {board, queue, runPage, toast, refreshCounts};
 })();

@@ -42,6 +42,12 @@ discover → enrich → score → [REVIEW: approve/reject] → tailor → cover 
 - **Runs**: one at a time, as a subprocess (`python -m applypilot_windmill …`) with a live log.
   Cancel sends SIGINT, then SIGTERM after 20 s. History is in `<data>/web.db`, logs are in `<data>/logs/web/`.
   tailor and cover check each job again right before the LLM call, so rejecting during a run saves tokens.
+- **Header bar** on every page: queue counts plus the run indicator (`● run #N running`, then
+  `last run #N ok|error|cancelled`). It polls every 2 s during a run and every 10 s when idle. When a run ends,
+  every open tab updates its counts and shows a toast; the board and Runs page also reload their run table.
+- **Layout**: the window never scrolls. The header, flow buttons (▶ Score etc.) and queue action bar stay
+  in place, and the job list, job detail, live log and run table each scroll on their own. In windows
+  shorter than 560 px or narrower than 860 px, the page falls back to normal scrolling.
 - **Apply** defaults to a dry run (fills the forms, never clicks Submit) with a visible Chrome window.
 - **Side queues**: enrichment errors (retry), "not enrichable" (sites enrichment skips, e.g. Glassdoor,
   with no description, so they can never be scored), scored below the minimum, automatically filtered
