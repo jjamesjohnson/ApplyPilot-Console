@@ -76,6 +76,8 @@ discover → enrich → score → [REVIEW: approve/reject] → tailor → cover 
   Stored in the `answers` table of `applypilot.db`. API: `POST /api/answer` `{id, answer, scope}`,
   `POST /api/answer/delete` `{id}`.
 - **Apply** defaults to a dry run (fills the forms, never clicks Submit) with a visible Chrome window.
+  A dry run never marks a job applied: the job stays in *Approved to send*, and the run result lists each
+  job it checked with status `dry_run_ok` (read from `job_events`; patch #48).
 - **Cancel** on an apply run stops it: one SIGINT skips the current job, a second (2 s later) stops the run,
   then SIGTERM/SIGKILL if it is still going (patch #47). Running pytest or other scripts that import the
   launcher no longer stops an apply run in progress.

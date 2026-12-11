@@ -13,6 +13,7 @@ from __future__ import annotations
 import fcntl
 import os
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 VALID_STAGES = ("discover", "enrich", "score", "tailor", "cover", "pdf")
@@ -176,6 +177,8 @@ def apply(limit: int = 1, min_score: int = 7, model: str = "haiku", dry_run: boo
 
     from applypilot.apply.launcher import main as apply_main
 
+    started = datetime.now(timezone.utc).isoformat()
+
     with _exclusive():
         apply_main(limit=limit, target_url=url or None, min_score=min_score, headless=headless,
                    model=model, dry_run=dry_run, continuous=False, workers=workers)
@@ -186,11 +189,21 @@ def apply(limit: int = 1, min_score: int = 7, model: str = "haiku", dry_run: boo
         if before.get(r["url"]) != r:
             changed.append({"title": r["title"], "site": r["site"], "status": r["apply_status"],
                             "error": r["apply_error"], "url": r["url"]})
+    # patch #48: a dry run leaves the job row alone (it stays in Approved to send), so list the jobs it
+    # checked from the dry_run_ok events instead.
+    conn = _conn()
+    has_events = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'job_events'").fetchone()
+    checked = [] if not has_events else [dict(r) for r in conn.execute(
+        "SELECT j.title, j.site, j.url FROM job_events e JOIN jobs j ON j.url = e.url "
+        "WHERE e.action = 'dry_run_ok' AND e.at >= ? ORDER BY e.at", (started,))]
+    seen = {c["url"] for c in changed}
+    changed += [{**c, "status": "dry_run_ok", "error": None} for c in checked if c["url"] not in seen]
     applied = sum(1 for c in changed if c["status"] == "applied")
     return {
         "ok": True,
         "dry_run": dry_run,
         "applied": applied,
+        "dry_run_ok": len(checked),
         "other": len(changed) - applied,
         "jobs": changed,
         "ready_before": ready,
