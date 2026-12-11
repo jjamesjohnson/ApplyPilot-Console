@@ -13,9 +13,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 NOT_REJ = "COALESCE(review_status, '') != 'rejected'"
-# title / salary / clearance filters mark a job apply_status='failed', apply_attempts=99
-FILTERED = "COALESCE(apply_attempts, 0) >= 99 AND applied_at IS NULL"
+# title / salary filters mark a job apply_status='failed', apply_attempts=99 with a tagged apply_error.
+# The apply launcher ALSO writes attempts=99 for "permanent" agent failures (login_issue, captcha, expired,
+# ...), so attempts alone cannot tell a filtered job from a failed apply: the error tag does.
+FILTER_ERR = "(COALESCE(apply_error, '') LIKE 'low_wage:%' OR COALESCE(apply_error, '') LIKE 'excluded_title:%')"
+FILTERED = f"COALESCE(apply_attempts, 0) >= 99 AND applied_at IS NULL AND {FILTER_ERR}"
 NOT_FILTERED = "COALESCE(apply_attempts, 0) < 99"
+APPLY_FAILED = f"apply_status IN ('failed', 'manual') AND applied_at IS NULL AND NOT {FILTER_ERR}"
 OPEN = "applied_at IS NULL AND COALESCE(apply_status, '') NOT IN ('applied', 'in_progress')"
 
 
@@ -77,8 +81,9 @@ def queues(min_score: int, review_gate: bool, send_gate: bool) -> dict[str, Queu
               "Apply takes jobs from here, highest score first.",
               reject_stage="apply", actions=["send_clear", "reject", "apply_now"], runs=["apply"]),
         Queue("failed", "Apply failed",
-              f"apply_status IN ('failed', 'manual') AND applied_at IS NULL AND {NOT_FILTERED} AND {NOT_REJ}",
-              "Apply attempts that did not finish. Retry puts them back in the apply queue.",
+              f"{APPLY_FAILED} AND {NOT_REJ}",
+              "Apply attempts that did not finish, including ones the agent marked permanent (login_issue, "
+              "captcha, expired, ...). Retry puts them back in the apply queue. Search matches the error too.",
               reject_stage="apply", actions=["retry_apply", "mark_applied", "reject"],
               order="last_attempted_at DESC NULLS LAST"),
         Queue("applied", "Applied", "applied_at IS NOT NULL", "Submitted applications.",
@@ -122,8 +127,8 @@ def list_jobs(conn, q: Queue, text: str = "", site: str = "", limit: int = 300, 
               ) -> tuple[list[dict], int, list[str]]:
     where, params = q.where, []
     if text:
-        where += " AND (title LIKE ? OR site LIKE ? OR location LIKE ? OR url LIKE ?)"
-        params += [f"%{text}%"] * 4
+        where += " AND (title LIKE ? OR site LIKE ? OR location LIKE ? OR url LIKE ? OR apply_error LIKE ?)"
+        params += [f"%{text}%"] * 5
     if site:
         where += " AND site = ?"
         params.append(site)

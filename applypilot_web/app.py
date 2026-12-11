@@ -24,7 +24,7 @@ from applypilot.config import APP_DIR, RESUME_PATH, ensure_dirs, load_env
 from applypilot.database import get_connection, init_db
 
 from applypilot_web import __version__
-from applypilot_web.queues import job_detail, list_jobs, queues, counts
+from applypilot_web.queues import APPLY_FAILED, job_detail, list_jobs, queues, counts
 from applypilot_web.runs import RunManager
 from applypilot_web import settings as user_settings
 
@@ -199,8 +199,7 @@ def _act(urls: list[str], action: str, reason: str | None, q) -> dict:
             elif action == "retry_apply":
                 cur = conn.execute(
                     "UPDATE jobs SET apply_status = NULL, apply_error = NULL, apply_attempts = 0 "
-                    "WHERE url = ? AND apply_status IN ('failed', 'manual') AND COALESCE(apply_attempts, 0) < 99",
-                    (url,))
+                    f"WHERE url = ? AND {APPLY_FAILED}", (url,))
                 if cur.rowcount == 0:
                     raise ValueError("not a retryable failed apply")
                 review.log_event(conn, url, "retry_apply", stage="apply", source="web")
@@ -213,6 +212,11 @@ def _act(urls: list[str], action: str, reason: str | None, q) -> dict:
             errors.append(f"{url}: not in the database")
         except ValueError as e:
             errors.append(f"{url}: {e}")
+        finally:
+            # a raised error must not leave the implicit UPDATE transaction open (it locks the DB
+            # for every other connection); successful actions have already committed via log_event/decide
+            if conn.in_transaction:
+                conn.commit()
     return {"ok": not errors, "done": done, "errors": errors}
 
 

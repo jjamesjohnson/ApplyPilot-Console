@@ -223,3 +223,28 @@ def test_salary_ask_bump_setting(client):
     r = client.post("/api/settings", json={"salary_ask_bump": 10000}).json()
     assert r["salary_ask_bump"] == 10_000 and r["previous_bump"] == 15_000
     assert path.read_text().count("salary_ask_bump:") == 1
+
+
+def test_permanent_apply_failure_listed_and_retryable(client):
+    """attempts=99 from the apply launcher (login_issue, captcha...) is a failed apply, not a filter drop."""
+    db = sqlite3.connect(client.data / "applypilot.db")
+    urls = [r[0] for r in db.execute("SELECT url FROM jobs WHERE applied_at IS NULL "
+                                     "AND COALESCE(review_status, '') != 'rejected' LIMIT 2").fetchall()]
+    if len(urls) < 2:
+        pytest.skip("need two open jobs")
+    failed, filtered = urls
+    db.execute("UPDATE jobs SET apply_status='failed', apply_error='login_issue', apply_attempts=99 WHERE url=?",
+               (failed,))
+    db.execute("UPDATE jobs SET apply_status='failed', apply_error='low_wage: max $1 < $2', apply_attempts=99 "
+               "WHERE url=?", (filtered,))
+    db.commit()
+    page = client.get("/q/failed", params={"text": "login_issue"}).text
+    assert failed in page or failed.replace("&", "&amp;") in page
+    assert filtered not in client.get("/q/failed").text
+    assert client.get("/q/filtered", params={"text": "low_wage"}).status_code == 200
+    r = client.post("/api/act", json={"urls": [filtered], "action": "retry_apply", "queue": "failed"}).json()
+    assert r["done"] == 0                                  # filter drops are not retryable from here
+    r = client.post("/api/act", json={"urls": [failed], "action": "retry_apply", "queue": "failed"}).json()
+    assert r["done"] == 1
+    assert db.execute("SELECT apply_status, apply_error, apply_attempts FROM jobs WHERE url=?",
+                      (failed,)).fetchone() == (None, None, 0)
