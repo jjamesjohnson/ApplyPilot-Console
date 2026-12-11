@@ -1,6 +1,6 @@
 """ApplyPilot operations as plain functions that return JSON-safe dicts.
 
-Every function here is called by ``python -m applypilot_windmill <command> '<json args>'`` inside the
+Every function here is called by ``python -m applypilot_runner <command> '<json args>'`` inside the
 Python environment that has the (locally patched) ApplyPilot installed. ApplyPilot reads APPLYPILOT_DIR
 when ``applypilot.config`` is first imported, so all ApplyPilot imports are done inside the functions,
 after __main__ has set the environment.
@@ -48,7 +48,7 @@ def _app_dir() -> Path:
 @contextmanager
 def _exclusive(name: str = "run"):
     """One long ApplyPilot job at a time per data folder (Chrome uses fixed debug ports, SQLite one writer)."""
-    lock_path = _app_dir() / f".windmill-{name}.lock"
+    lock_path = _app_dir() / f".runner-{name}.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with open(lock_path, "w") as fh:
         try:
@@ -56,7 +56,7 @@ def _exclusive(name: str = "run"):
         except BlockingIOError:
             raise CommandError(
                 f"another ApplyPilot job is already running on this data folder ({lock_path}). "
-                "Wait for it to finish, or check for a stuck job in Windmill."
+                "Wait for it to finish, or check the console's Runs page for a stuck run."
             ) from None
         fh.write(str(os.getpid()))
         fh.flush()
@@ -266,7 +266,7 @@ def _write_dashboard(output_path: str | None = None) -> str:
 
 
 def dashboard(output_path: str | None = None, inline: bool = False) -> dict:
-    """Write ApplyPilot's static HTML dashboard. inline=True also returns it for Windmill to display."""
+    """Write ApplyPilot's static HTML dashboard. inline=True also returns the HTML."""
     _bootstrap()
     path = _write_dashboard(output_path)
     out = {"ok": True, "path": path, "bytes": Path(path).stat().st_size}
@@ -359,14 +359,15 @@ def backup(keep: int = 14) -> dict:
 
     folder = _app_dir() / "backups"
     folder.mkdir(parents=True, exist_ok=True)
-    dest = folder / f"applypilot.db.{datetime.now().strftime('%Y%m%d_%H%M%S')}_windmill"
+    dest = folder / f"applypilot.db.{datetime.now().strftime('%Y%m%d_%H%M%S')}_runner"
     src = sqlite3.connect(DB_PATH)
     try:
         with sqlite3.connect(dest) as out:
             src.backup(out)
     finally:
         src.close()
-    ours = sorted(folder.glob("applypilot.db.*_windmill"))
+    ours = sorted([*folder.glob("applypilot.db.*_runner"), *folder.glob("applypilot.db.*_windmill")],  # _windmill: older name
+                  key=lambda p: p.name.rsplit("_", 1)[0])
     removed = [p.name for p in ours[:-keep]]
     for p in ours[:-keep]:
         p.unlink()

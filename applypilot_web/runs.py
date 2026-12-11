@@ -1,4 +1,4 @@
-"""Run ApplyPilot phases as subprocesses (``python -m applypilot_windmill <cmd> '<json>'``).
+"""Run ApplyPilot phases as subprocesses (``python -m applypilot_runner <cmd> '<json>'``).
 
 Why a subprocess: ApplyPilot installs signal handlers, starts Chrome, and draws Rich output; keeping that
 out of the web server means a phase can be cancelled (SIGINT to its process group) without taking the
@@ -122,7 +122,7 @@ class RunManager:
                    "APPLYPILOT_DIR": str(self.app_dir),
                    "PYTHONPATH": str(self.repo) + os.pathsep + os.environ.get("PYTHONPATH", "")}
             proc = subprocess.Popen(
-                [self.python, "-P", "-m", "applypilot_windmill", command, json.dumps(kwargs)],  # -P: no cwd on sys.path
+                [self.python, "-P", "-m", "applypilot_runner", command, json.dumps(kwargs)],  # -P: no cwd on sys.path
                 cwd=self.repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 stdin=subprocess.DEVNULL, start_new_session=True, text=True, bufsize=1,
                 encoding="utf-8", errors="replace")

@@ -1,4 +1,4 @@
-"""python -m applypilot_windmill <command> ['<json object of arguments>']
+"""python -m applypilot_runner <command> ['<json object of arguments>']
 
 ApplyPilot's own output (Rich tables, progress) goes to stdout as usual, so it shows up in the job log.
 The result is printed last, on one line that starts with RESULT_MARKER, so callers can find it among
@@ -36,10 +36,10 @@ def main(argv: list[str]) -> int:
     for noisy in ("httpx", "httpcore", "urllib3", "openai", "anthropic", "LiteLLM", "litellm"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
-    from applypilot_windmill.commands import COMMANDS, CommandError
+    from applypilot_runner.commands import COMMANDS, CommandError
 
     if len(argv) < 1 or argv[0] not in COMMANDS:
-        _emit({"ok": False, "error": f"usage: python -m applypilot_windmill <{'|'.join(COMMANDS)}> ['<json args>']"})
+        _emit({"ok": False, "error": f"usage: python -m applypilot_runner <{'|'.join(COMMANDS)}> ['<json args>']"})
         return 2
     try:
         kwargs = json.loads(argv[1]) if len(argv) > 1 and argv[1].strip() else {}

@@ -3,14 +3,14 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "applypilot-windmill"
+name = "applypilot-console"
 version = "0.1.0"
-description = "Runner + local web console for the locally patched ApplyPilot (Windmill commands, applypilot-web)"
+description = "Local web console + subprocess runner for the patched ApplyPilot fork"
 requires-python = ">=3.11"
-# ApplyPilot itself is installed separately from vendor/ (it carries local patches); see docker/Dockerfile.
+# ApplyPilot itself is installed separately, editable, from the fork (github.com/jjamesjohnson/ApplyPilot, branch local).
 
 [tool.setuptools]
-packages = ["applypilot_windmill", "applypilot_web"]
+packages = ["applypilot_runner", "applypilot_web"]
 
 [tool.setuptools.package-data]
 applypilot_web = ["templates/*.html", "static/*"]

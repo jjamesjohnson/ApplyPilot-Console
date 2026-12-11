@@ -1,31 +1,36 @@
-# applypilot-windmill
+# ApplyPilot-Console
 
-Runs the locally patched ApplyPilot from Windmill. See [DEPLOY.md](DEPLOY.md) for the rollout plan.
+A local web console and a subprocess runner for **ApplyPilot**, using the patched fork at
+[jjamesjohnson/ApplyPilot](https://github.com/jjamesjohnson/ApplyPilot) (branch `local`; the patch list is
+its `PATCHES.md`). Everything runs on your own machine. Your data (profile, resumes, `.env`, the job database,
+logs) stays in `~/.applypilot` (`APPLYPILOT_DIR`) and is never part of this repo.
 
 | Path | What |
 |---|---|
-| `applypilot_windmill/` | Runner: `python -m applypilot_windmill <command> '<json>'`. It calls ApplyPilot functions and prints one JSON result line. Commands: `pipeline`, `workday`, `apply`, `status`, `review_list`, `review_decide`, `dashboard`, `mark`, `reset_failed`, `migrate_paths`, `backup`. |
-| `windmill/f/applypilot/` | Windmill scripts with `def main(...)`. Standard library only; each runs the runner in ApplyPilot's own Python environment. |
-| `vendor/` | The patched ApplyPilot 0.3.0 and the exact dependency versions (made by `docker/vendor.sh`). |
-| `docker/` | Worker image (Chrome, Node, Claude Code, Python 3.13 venv) and a docker compose service. |
-| `applypilot_web/` | **Local web console** (FastAPI, no JS build). Runs each phase, shows the live log, and lets you approve / reject jobs between phases. See below. |
-| `bin/applypilot-web` | Starts the console (creates `.venv` on first use). |
-| `tests/smoke.sh` | Offline checks against a copy of a data folder. Never starts Chrome or Claude. |
-| `tests/test_gates.py`, `tests/test_web.py` | Offline pytest for the reject / send gates and the console, against a copy of the data folder. |
-| `tests/test_salary_ask.py` | Offline pytest for the desired-salary answer (patch #45). |
-| `tests/test_answers.py` | Offline pytest for agent questions and the saved-answer bank (patch #46). |
-| `tests/test_process_safety.py` | Offline pytest: Chrome/Claude cleanup never stops an apply run it does not own, and Cancel stops an apply run (patch #47). |
-| `tests/test_claude_cli_backend.py` | Offline pytest for the Claude Code CLI backend (patch #44), using a fake `claude` script. |
+| `applypilot_web/` | **Web console** (FastAPI, no JS build). Runs each phase, shows the live log, and lets you approve / reject jobs between phases. See below. |
+| `applypilot_runner/` | Runner: `python -m applypilot_runner <command> '<json>'`. It calls ApplyPilot functions and prints one JSON result line. Commands: `pipeline`, `workday`, `apply`, `status`, `review_list`, `review_decide`, `dashboard`, `mark`, `reset_failed`, `migrate_paths`, `backup`. |
+| `bin/applypilot-web` | Starts the console (creates `.venv` on first use, constrained by `requirements.lock`). |
+| `tests/test_web.py` | Offline pytest for the console, against a copy of the data folder. |
+| `tests/test_process_safety_web.py` | Cancel on an apply run stops it (patch #47). |
+| `tests/smoke.sh` | Offline runner checks against a copy of a data folder. Never starts Chrome or Claude. |
 
-Why a subprocess instead of `import applypilot` inside Windmill: Windmill installs imports from PyPI,
-which would replace the patched code with stock 0.3.0. A subprocess also avoids Python version
-mismatches, and keeps ApplyPilot's signal handlers, Chrome cleanup and live terminal display away from
-the worker.
+Why phases run in a subprocess: ApplyPilot installs signal handlers, starts Chrome and draws a live terminal
+display. Keeping that in its own process group means a run can be cancelled without touching the server.
+
+## Install
+
+```bash
+git clone https://github.com/jjamesjohnson/ApplyPilot.git ~/projects/ApplyPilot
+git -C ~/projects/ApplyPilot switch local
+~/.pyenv/versions/3.13.0/bin/python -m pip install --no-deps -e ~/projects/ApplyPilot   # the `applypilot` CLI + runner
+bin/applypilot-web            # first start creates .venv; install the fork into it too:
+.venv/bin/python -m pip install --no-deps -e ~/projects/ApplyPilot
+```
 
 ## Web console (run on the Mac)
 
 ```bash
-~/applypilot-windmill/bin/applypilot-web            # http://127.0.0.1:8765/ opens in the browser
+bin/applypilot-web                                  # http://127.0.0.1:8765/ opens in the browser
 bin/applypilot-web --port 8800 --min-score 8 --no-open
 ```
 
@@ -43,7 +48,7 @@ discover → enrich → score → [REVIEW: approve/reject] → tailor → cover 
   tailored resume (shown as a diff against your base resume) and the cover letter.
 - **Undo**: every decision is logged in the `job_events` table with the previous values; `u` (or the
   Undo button) walks back one decision at a time.
-- **Runs**: one at a time, as a subprocess (`python -m applypilot_windmill …`) with a live log.
+- **Runs**: one at a time, as a subprocess (`python -m applypilot_runner …`) with a live log.
   Cancel sends SIGINT, then SIGTERM after 20 s. History is in `<data>/web.db`, logs are in `<data>/logs/web/`.
   tailor and cover check each job again right before the LLM call, so rejecting during a run saves tokens.
 - **Header bar** on every page: queue counts plus the run indicator (`● run #N running`, then
@@ -82,9 +87,10 @@ discover → enrich → score → [REVIEW: approve/reject] → tailor → cover 
 - Security: it binds to 127.0.0.1 only and rejects requests whose Host header is not localhost
   (blocks DNS rebinding). Every POST needs the per-process CSRF token that the pages embed.
 
-The patched ApplyPilot is installed **editable** from `vendor/applypilot` into pyenv 3.13.0
-(`pip install --no-deps -e vendor/applypilot`), so the `applypilot` CLI, the Windmill runner and the
-console all run the same code. Local patches are logged in `~/.applypilot/BUGS.md` (#35 = reject / send gates).
+The patched ApplyPilot is installed **editable** from `~/projects/ApplyPilot` (branch `local`) into
+pyenv 3.13.0 and into the console's `.venv`, so the `applypilot` CLI, the runner and the console all run the
+same code. Change ApplyPilot itself in the fork (one commit per patch, `local patch #N` comments, a line in
+its `PATCHES.md`); change the console here.
 
 ## Which model does what (patch #44)
 
@@ -99,12 +105,12 @@ CLI calls run with no tools, no MCP servers, no user settings or hooks, and an e
 They use the Claude Code login on this Mac. A usage limit or a missing login stops the tailor or cover
 run without charging the remaining jobs an attempt. Switch a stage back with `LLM_BACKEND_TAILOR=api`
 (likewise `_JUDGE`, `_COVER`) or change its model with `CLAUDE_MODEL_TAILOR=sonnet`. All settings are
-listed in `~/.applypilot/BUGS.md` #44.
+listed in the fork's PATCHES.md (#44) and the module docstrings.
 
 Tests (offline, against a copy of `~/.applypilot`):
 
 ```bash
-PYTHONPATH=$PWD .venv/bin/python -m pytest tests/ -q
-bash tests/smoke.sh
+.venv/bin/python -m pytest tests/ -q        # console
+bash tests/smoke.sh                         # runner
+python -m pytest ~/projects/ApplyPilot/tests -q   # ApplyPilot patches (in the fork)
 ```
-

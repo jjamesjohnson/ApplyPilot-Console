@@ -10,7 +10,7 @@ BASE_PY="${APPLYPILOT_BASE_PYTHON:-$HOME/.pyenv/versions/3.13.0/bin/python}"
 if [[ ! -x "$VENV/bin/python" ]]; then
   echo "Creating $VENV (one time)…" >&2
   "$BASE_PY" -m venv --system-site-packages "$VENV"
-  "$VENV/bin/python" -m pip install -q -c "$REPO/vendor/requirements.lock" "fastapi>=0.110" "uvicorn>=0.29"
+  "$VENV/bin/python" -m pip install -q -c "$REPO/requirements.lock" "fastapi>=0.110" "uvicorn>=0.29"
 fi
 export APPLYPILOT_PYTHON="${APPLYPILOT_PYTHON:-$BASE_PY}"
 export PYTHONPATH="$REPO${PYTHONPATH:+:$PYTHONPATH}"
