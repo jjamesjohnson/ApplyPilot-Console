@@ -109,6 +109,10 @@ run without charging the remaining jobs an attempt. Switch a stage back with `LL
 (likewise `_JUDGE`, `_COVER`) or change its model with `CLAUDE_MODEL_TAILOR=sonnet`. All settings are
 listed in the fork's PATCHES.md (#44) and the module docstrings.
 
+Auto-apply runs `claude` on `ANTHROPIC_API_KEY` when it is set, and falls back to the same login when
+the key is out of credit or rejected (patch #51). If the login also fails, the run result says
+"Claude account problem: …" and the job stays in the queue with no attempt used.
+
 Tests (offline, against a copy of `~/.applypilot`):
 
 ```bash

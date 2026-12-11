@@ -198,9 +198,22 @@ def apply(limit: int = 1, min_score: int = 7, model: str = "haiku", dry_run: boo
         "WHERE e.action = 'dry_run_ok' AND e.at >= ? ORDER BY e.at", (started,))]
     seen = {c["url"] for c in changed}
     changed += [{**c, "status": "dry_run_ok", "error": None} for c in checked if c["url"] not in seen]
+    # patch #51: a Claude account problem (credit, key, login) stops the run and puts the job back
+    # untouched, so it shows only as an account_error event.
+    account = [] if not has_events else [dict(r) for r in conn.execute(
+        "SELECT j.title, j.site, j.url, e.reason FROM job_events e JOIN jobs j ON j.url = e.url "
+        "WHERE e.action = 'account_error' AND e.at >= ? ORDER BY e.at", (started,))]
+    seen = {c["url"] for c in changed}
+    changed += [{"title": a["title"], "site": a["site"], "url": a["url"], "status": "account_error",
+                 "error": a["reason"]} for a in account if a["url"] not in seen]
     applied = sum(1 for c in changed if c["status"] == "applied")
+    out_error = {}
+    if account:
+        out_error = {"error": f"Claude account problem: {account[-1]['reason'].replace('_', ' ')}. "
+                              "The job was put back in the queue without using an attempt."}
     return {
-        "ok": True,
+        "ok": not account,
+        **out_error,
         "dry_run": dry_run,
         "applied": applied,
         "dry_run_ok": len(checked),
