@@ -12,6 +12,7 @@ import json
 import os
 import secrets
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -72,15 +73,57 @@ templates.env.filters["href"] = lambda u: u if isinstance(u, str) and u.lower().
 runs = RunManager(APP_DIR, RUN_PYTHON, REPO)
 
 
+# Request log (patch #50): page loads, panel loads and every change request, with its status, so a
+# Save that "does nothing" can be traced afterwards. <APPLYPILOT_DIR>/logs/web/console.log, ~1 MB kept.
+REQUEST_LOG = APP_DIR / "logs" / "web" / "console.log"
+_QUIET = ("/static/", "/api/counts", "/favicon.ico")
+
+
+def _log_request(method: str, path: str, status: int, note: str = "") -> None:
+    if path.startswith(_QUIET):
+        return
+    try:
+        REQUEST_LOG.parent.mkdir(parents=True, exist_ok=True)
+        if REQUEST_LOG.exists() and REQUEST_LOG.stat().st_size > 1_000_000:
+            REQUEST_LOG.replace(REQUEST_LOG.with_suffix(".log.1"))
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with REQUEST_LOG.open("a", encoding="utf-8") as f:
+            f.write(f"{stamp} {method} {path} {status}{' ' + note if note else ''}\n")
+    except OSError:
+        pass
+
+
 @app.middleware("http")
 async def local_only(request: Request, call_next):
     host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]")
+    path = request.url.path
     if host not in ("127.0.0.1", "localhost", "::1"):
+        _log_request(request.method, path, 403, f"forbidden host {host!r}")
         return JSONResponse({"error": "forbidden host"}, status_code=403)
     if request.method not in ("GET", "HEAD") and not secrets.compare_digest(
             request.headers.get("x-csrf-token", ""), CSRF):
+        _log_request(request.method, path, 403, "missing or wrong CSRF token (page older than this console?)")
         return JSONResponse({"error": "missing or wrong CSRF token; reload the page"}, status_code=403)
-    return await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception as e:
+        _log_request(request.method, path, 500, f"{type(e).__name__}: {e}")
+        raise
+    _log_request(request.method, path, response.status_code)
+    return response
+
+
+@app.post("/api/client-log")
+async def api_client_log(request: Request):
+    """The page reports its own errors and failed saves here (patch #50), so they reach console.log."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body = {}
+    msg = " ".join(str(body.get("msg") or "").split())[:600]
+    ua = (request.headers.get("user-agent") or "")[:120]
+    _log_request("CLIENT", str(body.get("where") or "page")[:60], 0, f"{msg} | {ua}")
+    return {"ok": True}
 
 
 def _last_run() -> dict | None:

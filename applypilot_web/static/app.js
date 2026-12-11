@@ -21,6 +21,22 @@
     return data;
   }
 
+  // patch #50: page errors and failed saves go to logs/web/console.log on the server, and on screen
+  function clientLog(where, msg) {
+    fetch('/api/client-log', {method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRF-Token': CSRF},
+      body: JSON.stringify({where, msg: String(msg)})}).catch(() => {});
+  }
+  window.addEventListener('error', (e) => {
+    clientLog('js-error', `${e.message} at ${e.filename}:${e.lineno}:${e.colno}`);
+    toast(`Page error: ${e.message}`, true);
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const why = (e.reason && (e.reason.stack || e.reason.message)) || e.reason;
+    clientLog('js-rejection', why);
+    toast(`Page error: ${(e.reason && e.reason.message) || e.reason}`, true);
+  });
+
   let toastTimer;
   function toast(msg, bad = false) {
     const t = $('#toast');
@@ -268,8 +284,14 @@
                                        : (scopeEl ? scopeEl.value : 'global');
     const answer = form.elements.answer.value.trim();
     if (!answer) { toast('type an answer first', true); return null; }
-    const r = await post('/api/answer', {id: Number(form.dataset.id), answer, scope});
-    if (r.error) { toast(r.error, true); return null; }
+    let r;
+    try {
+      r = await post('/api/answer', {id: Number(form.dataset.id), answer, scope});
+    } catch (err) {  // network failure: the console is not running or not reachable
+      toast(`Not saved: could not reach the console (${err.message}). Is it running?`, true);
+      return null;
+    }
+    if (r.error) { clientLog('answer', `save refused: ${r.error}`); toast(`Not saved: ${r.error}`, true); return null; }
     const others = r.answered.length - 1;
     toast((r.requeued.length ? `saved; ${r.requeued.length} job(s) back in Approved to send` : 'saved')
           + (others > 0 ? ` (also answered ${others} other open question(s))` : ''));
