@@ -26,6 +26,7 @@ from applypilot.database import get_connection, init_db
 from applypilot_web import __version__
 from applypilot_web.queues import job_detail, list_jobs, queues, counts
 from applypilot_web.runs import RunManager
+from applypilot_web import settings as user_settings
 
 HERE = Path(__file__).parent
 REPO = HERE.parent
@@ -93,7 +94,8 @@ def _ctx(request: Request, **kw) -> dict:
     qs = _queues()
     return {"request": request, "csrf": CSRF, "version": __version__, "qs": qs, "counts": counts(conn, qs),
             "review_gate": review.required(), "send_gate": review.send_required(),
-            "min_score": SETTINGS["min_score"], "active_run": runs.active_id(), "last_run": _last_run(),
+            "min_score": SETTINGS["min_score"], "min_salary": user_settings.get_min_salary(),
+            "active_run": runs.active_id(), "last_run": _last_run(),
             "data_dir": str(APP_DIR), **kw}
 
 
@@ -211,6 +213,25 @@ def _act(urls: list[str], action: str, reason: str | None, q) -> dict:
         except ValueError as e:
             errors.append(f"{url}: {e}")
     return {"ok": not errors, "done": done, "errors": errors}
+
+
+@app.get("/api/settings")
+def api_settings():
+    return {"min_salary": user_settings.get_min_salary()}
+
+
+@app.post("/api/settings")
+async def api_save_settings(request: Request):
+    body = await request.json()
+    if "min_salary" not in body:
+        raise HTTPException(400, "need min_salary")
+    try:
+        return {"ok": True, **await asyncio.to_thread(
+            lambda: user_settings.set_min_salary(body["min_salary"], get_connection()))}
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+    except RuntimeError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=409)
 
 
 @app.post("/api/runs")

@@ -24,7 +24,9 @@
   <div class="gates">
     review gate <b class="{{ 'ok' if review_gate else 'warn' }}">{{ 'on' if review_gate else 'off' }}</b> ·
     send gate <b class="{{ 'ok' if send_gate else 'warn' }}">{{ 'on' if send_gate else 'off' }}</b> ·
-    min score <b>{{ min_score }}</b>
+    min score <b>{{ min_score }}</b> ·
+    wage floor <a href="/#wage-floor" title="Change on the board"><b id="wage-floor-pill" class="{{ '' if min_salary else 'warn' }}">
+      {%- if min_salary %}${{ '{:,}'.format(min_salary) }}{% else %}off{% endif -%}</b></a>
     {% set lr = last_run %}
     <a id="active-run" href="{{ '/runs/%d' % lr.id if lr else '#' }}" title="{{ lr.label if lr else '' }}"
        class="{{ 'running' if active_run else ('st-' ~ lr.status if lr else 'hidden') }}">

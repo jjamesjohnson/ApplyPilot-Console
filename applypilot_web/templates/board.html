@@ -36,9 +36,25 @@
 </section>
 
 <section class="board-body">
-  <div class="panel runform-panel">
-    <h2>Run a phase</h2>
-    {% include "_runform.html" %}
+  <div class="leftcol">
+    <div class="panel runform-panel">
+      <h2>Run a phase</h2>
+      {% include "_runform.html" %}
+    </div>
+    <div class="panel settings-panel">
+      <h2>Filters</h2>
+      <form id="wage-floor" class="settings-form" autocomplete="off">
+        <label>Wage floor (annual USD, 0 = off)
+          <span class="row">
+            <input name="min_salary" type="number" min="0" max="10000000" value="{{ min_salary }}">
+            <button type="submit" class="primary">Save</button>
+          </span>
+        </label>
+        <p class="dim small"><span id="wage-floor-hint"></span> A job is dropped as low wage when the top of its
+          posted range is below this. Jobs with no posted pay are kept. Saving rewrites <code>min_salary</code> in
+          searches.yaml and re-checks stored jobs now: lowering it restores jobs it dropped before.</p>
+      </form>
+    </div>
   </div>
   <div class="stack">
     <div class="panel log-panel">

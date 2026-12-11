@@ -186,7 +186,34 @@
       if (id) { watch(id, true); refreshCounts(); }
     });
     wireCancel();
+    wageFloor();
     if (pre.dataset.run) watch(pre.dataset.run, !!document.querySelector('#active-run.running'));
+  }
+
+  // -- wage floor (searches.yaml min_salary) ------------------------------------
+  function wageFloor() {
+    const f = $('#wage-floor');
+    if (!f) return;
+    const input = f.min_salary, hint = $('#wage-floor-hint');
+    const money = n => '$' + Math.round(n).toLocaleString('en-US');
+    const showHint = () => {
+      const n = Number(input.value) || 0;
+      hint.textContent = n > 0 ? `${money(n)}/yr ≈ ${money(n / 2080)}/hr.` : 'Off: pay never drops a job.';
+    };
+    input.addEventListener('input', showHint);
+    showHint();
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const r = await post('/api/settings', {min_salary: input.value});
+      if (!r.ok) { toast(r.error || 'save failed', true); return; }
+      input.value = r.min_salary;
+      showHint();
+      const pill = $('#wage-floor-pill');
+      if (pill) { pill.textContent = r.min_salary ? money(r.min_salary) : 'off'; pill.className = r.min_salary ? '' : 'warn'; }
+      const changes = [r.demoted && `${r.demoted} dropped`, r.restored && `${r.restored} restored`].filter(Boolean);
+      toast(`Wage floor ${r.min_salary ? money(r.min_salary) : 'off'}` + (changes.length ? ` · ${changes.join(', ')}` : ''));
+      refreshCounts();
+    });
   }
 
   // -- run page ---------------------------------------------------------------

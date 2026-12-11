@@ -74,6 +74,13 @@ pre.log.result { height: auto; max-height: 30vh; }
 .board-page main > .board-body { flex: 1; min-height: 0; display: flex; gap: 16px; align-items: stretch; }
 .board-body .panel { margin: 0; }
 .runform-panel { flex: none; overflow: auto; }
+.board-body .leftcol { flex: none; display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow: auto; }
+.settings-form { display: flex; flex-direction: column; gap: 6px; width: 360px; }
+.settings-form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--dim); }
+.settings-form .row { display: flex; gap: 8px; }
+.settings-form .row input { flex: 1; min-width: 0; }
+.settings-form p { margin: 0; }
+.gates a { color: inherit; text-decoration: none; }
 .board-body .stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
 .log-panel { flex: 1 1 60%; min-height: 160px; display: flex; flex-direction: column; }
 .log-panel pre.log { flex: 1; height: auto; min-height: 0; }
@@ -146,7 +153,7 @@ form.reason-edit input { padding: 3px 6px; }
   main, body.fit main { display: block; overflow: visible; }
   body.fit main > * { margin-bottom: 10px; }
   header.top { position: sticky; top: 0; }
-  .board-body, .board-body .stack { display: block; }
+  .board-body, .board-body .stack, .board-body .leftcol { display: block; }
   .board-body .panel { margin-bottom: 16px; }
   .log-panel pre.log { height: 360px; }
   .runs-panel { max-height: none; }

@@ -48,6 +48,11 @@ discover → enrich → score → [REVIEW: approve/reject] → tailor → cover 
 - **Layout**: the window never scrolls. The header, flow buttons (▶ Score etc.) and queue action bar stay
   in place, and the job list, job detail, live log and run table each scroll on their own. In windows
   shorter than 560 px or narrower than 860 px, the page falls back to normal scrolling.
+- **Wage floor**: the board's *Filters* panel edits `min_salary` (annual USD, 0 = off; `100k` and
+  `$100,000` also work) and the header shows the current value. Saving rewrites only the `min_salary:` line
+  in `~/.applypilot/searches.yaml` (comments kept) and re-checks stored jobs right away: jobs whose posted pay
+  tops out below the new floor are dropped as `low_wage`, and lowering it restores jobs it dropped before.
+  API: `GET/POST /api/settings` `{"min_salary": N}`.
 - **Apply** defaults to a dry run (fills the forms, never clicks Submit) with a visible Chrome window.
 - **Side queues**: enrichment errors (retry), "not enrichable" (sites enrichment skips, e.g. Glassdoor,
   with no description, so they can never be scored), scored below the minimum, automatically filtered

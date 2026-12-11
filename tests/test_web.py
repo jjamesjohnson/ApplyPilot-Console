@@ -144,3 +144,54 @@ def test_reject_reason_free_text_edit_and_suggestions(client):
     assert len(db.execute("SELECT reject_reason FROM jobs WHERE url=?", (b,)).fetchone()[0]) == 200
     for u in (a, b):  # leave the copy as found for later tests
         client.post("/api/act", json={"urls": [u], "action": "clear"})
+
+
+def test_wage_floor_setting(client):
+    path = client.data / "searches.yaml"
+    if not path.exists():
+        pytest.skip("no searches.yaml in the data folder")
+    original = client.get("/api/settings").json()["min_salary"]
+    comments = [l for l in path.read_text().splitlines() if l.lstrip().startswith("#")]
+    db = sqlite3.connect(client.data / "applypilot.db")
+
+    assert client.post("/api/settings", json={"min_salary": "abc"}).status_code == 400
+    assert client.post("/api/settings", json={"min_salary": -5}).status_code == 400
+    assert client.post("/api/settings", json={}).status_code == 400
+
+    r = client.post("/api/settings", json={"min_salary": "$10,000,000"}).json()
+    assert r["ok"] and r["min_salary"] == 10_000_000 and r["previous"] == original
+    assert "min_salary: 10000000" in path.read_text()
+    assert [l for l in path.read_text().splitlines() if l.lstrip().startswith("#")] == comments
+    assert client.get("/api/settings").json()["min_salary"] == 10_000_000
+    assert "$10,000,000" in client.get("/").text
+    low = db.execute("SELECT COUNT(*) FROM jobs WHERE score_reasoning LIKE 'LOW_WAGE:%'").fetchone()[0]
+    posted = db.execute("SELECT COUNT(*) FROM jobs WHERE salary_max IS NOT NULL AND applied_at IS NULL").fetchone()[0]
+    assert (low > 0) == (posted > 0)
+
+    r = client.post("/api/settings", json={"min_salary": 0}).json()
+    assert r["ok"] and r["min_salary"] == 0 and r["restored"] >= r["demoted"]
+    assert db.execute("SELECT COUNT(*) FROM jobs WHERE score_reasoning LIKE 'LOW_WAGE:%'").fetchone()[0] == 0
+    assert ">off<" in client.get("/").text
+
+    r = client.post("/api/settings", json={"min_salary": "150k"}).json()
+    assert r["min_salary"] == 150_000
+    client.post("/api/settings", json={"min_salary": original})
+    assert client.get("/api/settings").json()["min_salary"] == original
+
+
+def test_wage_floor_appended_when_missing(client, tmp_path, monkeypatch):
+    from applypilot import config
+    from applypilot_web import settings
+
+    p = tmp_path / "searches.yaml"
+    p.write_text("# keep me\nqueries:\n  - query: x\n    min_salary: 5\n")
+    monkeypatch.setattr(config, "SEARCH_CONFIG_PATH", p)
+    db = sqlite3.connect(client.data / "applypilot.db")
+    try:
+        r = settings.set_min_salary(90000, db)
+        assert r["min_salary"] == 90000
+        text = p.read_text()
+        assert text.startswith("# keep me\n") and "    min_salary: 5" in text and text.endswith("min_salary: 90000\n")
+    finally:
+        monkeypatch.undo()
+        settings.set_min_salary(settings.get_min_salary(), db)
