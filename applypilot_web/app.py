@@ -95,6 +95,7 @@ def _ctx(request: Request, **kw) -> dict:
     return {"request": request, "csrf": CSRF, "version": __version__, "qs": qs, "counts": counts(conn, qs),
             "review_gate": review.required(), "send_gate": review.send_required(),
             "min_score": SETTINGS["min_score"], "min_salary": user_settings.get_min_salary(),
+            "salary_ask_bump": user_settings.get_salary_ask_bump(),
             "active_run": runs.active_id(), "last_run": _last_run(),
             "data_dir": str(APP_DIR), **kw}
 
@@ -217,17 +218,27 @@ def _act(urls: list[str], action: str, reason: str | None, q) -> dict:
 
 @app.get("/api/settings")
 def api_settings():
-    return {"min_salary": user_settings.get_min_salary()}
+    return {"min_salary": user_settings.get_min_salary(),
+            "salary_ask_bump": user_settings.get_salary_ask_bump()}
 
 
 @app.post("/api/settings")
 async def api_save_settings(request: Request):
     body = await request.json()
-    if "min_salary" not in body:
-        raise HTTPException(400, "need min_salary")
+    if not isinstance(body, dict) or not ({"min_salary", "salary_ask_bump"} & body.keys()):
+        raise HTTPException(400, "need min_salary or salary_ask_bump")
+
+    def save() -> dict:
+        out: dict = {}
+        if "salary_ask_bump" in body:  # patch #45; validate before touching the floor
+            user_settings.parse_min_salary(body["salary_ask_bump"], "salary_ask_bump", user_settings.MAX_BUMP)
+        if "min_salary" in body:
+            out.update(user_settings.set_min_salary(body["min_salary"], get_connection()))
+        if "salary_ask_bump" in body:
+            out.update(user_settings.set_salary_ask_bump(body["salary_ask_bump"]))
+        return out
     try:
-        return {"ok": True, **await asyncio.to_thread(
-            lambda: user_settings.set_min_salary(body["min_salary"], get_connection()))}
+        return {"ok": True, **await asyncio.to_thread(save)}
     except ValueError as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
     except RuntimeError as e:

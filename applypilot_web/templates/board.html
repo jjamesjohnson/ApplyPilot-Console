@@ -54,6 +54,17 @@
           posted range is below this. Jobs with no posted pay are kept. Saving rewrites <code>min_salary</code> in
           searches.yaml and re-checks stored jobs now: lowering it restores jobs it dropped before.</p>
       </form>
+      <form id="salary-ask" class="settings-form" autocomplete="off">
+        <label>Salary ask: added to the wage floor when a job posts no pay (annual USD)
+          <span class="row">
+            <input name="salary_ask_bump" type="number" min="0" max="1000000" step="1000" value="{{ salary_ask_bump }}">
+            <button type="submit" class="primary">Save</button>
+          </span>
+        </label>
+        <p class="dim small"><span id="salary-ask-hint"></span> When the job posts a range, the apply agent
+          instead answers halfway between the wage floor and the top of the range. Saving rewrites
+          <code>salary_ask_bump</code> in searches.yaml; the next apply run uses it.</p>
+      </form>
     </div>
   </div>
   <div class="stack">

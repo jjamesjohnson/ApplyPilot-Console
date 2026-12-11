@@ -187,6 +187,7 @@
     });
     wireCancel();
     wageFloor();
+    salaryAsk();
     if (pre.dataset.run) watch(pre.dataset.run, !!document.querySelector('#active-run.running'));
   }
 
@@ -213,6 +214,32 @@
       const changes = [r.demoted && `${r.demoted} dropped`, r.restored && `${r.restored} restored`].filter(Boolean);
       toast(`Wage floor ${r.min_salary ? money(r.min_salary) : 'off'}` + (changes.length ? ` · ${changes.join(', ')}` : ''));
       refreshCounts();
+    });
+  }
+
+  // -- salary ask bump (searches.yaml salary_ask_bump, patch #45) ---------------
+  function salaryAsk() {
+    const f = $('#salary-ask');
+    if (!f) return;
+    const input = f.salary_ask_bump, hint = $('#salary-ask-hint');
+    const floorInput = $('#wage-floor') && $('#wage-floor').min_salary;
+    const money = n => '$' + Math.round(n).toLocaleString('en-US');
+    const showHint = () => {
+      const bump = Number(input.value) || 0, floor = Number(floorInput && floorInput.value) || 0;
+      hint.textContent = floor > 0
+        ? `No posted pay → asks ${money(floor + bump)}/yr.`
+        : `Wage floor is off, so the profile's salary_expectation is the base.`;
+    };
+    input.addEventListener('input', showHint);
+    if (floorInput) floorInput.addEventListener('input', showHint);
+    showHint();
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const r = await post('/api/settings', {salary_ask_bump: input.value});
+      if (!r.ok) { toast(r.error || 'save failed', true); return; }
+      input.value = r.salary_ask_bump;
+      showHint();
+      toast(`Salary ask: floor + ${money(r.salary_ask_bump)} when no pay is posted`);
     });
   }
 

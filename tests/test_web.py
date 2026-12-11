@@ -195,3 +195,31 @@ def test_wage_floor_appended_when_missing(client, tmp_path, monkeypatch):
     finally:
         monkeypatch.undo()
         settings.set_min_salary(settings.get_min_salary(), db)
+
+
+def test_salary_ask_bump_setting(client):
+    """Patch #45: salary_ask_bump is editable from the console and written to searches.yaml."""
+    path = client.data / "searches.yaml"
+    if not path.exists():
+        pytest.skip("no searches.yaml in the data folder")
+    floor = client.get("/api/settings").json()["min_salary"]
+    comments = [l for l in path.read_text().splitlines() if l.lstrip().startswith("#")]
+    assert client.get("/api/settings").json()["salary_ask_bump"] >= 0
+    assert 'name="salary_ask_bump"' in client.get("/").text
+
+    assert client.post("/api/settings", json={"salary_ask_bump": "abc"}).status_code == 400
+    assert client.post("/api/settings", json={"salary_ask_bump": 2_000_000}).status_code == 400
+    # a bad bump must not change the floor sent in the same request
+    assert client.post("/api/settings", json={"min_salary": 1, "salary_ask_bump": "x"}).status_code == 400
+    assert client.get("/api/settings").json()["min_salary"] == floor
+
+    r = client.post("/api/settings", json={"salary_ask_bump": "15k"}).json()
+    assert r["ok"] and r["salary_ask_bump"] == 15_000 and "min_salary" not in r
+    assert "salary_ask_bump: 15000" in path.read_text()
+    assert client.get("/api/settings").json() == {"min_salary": floor, "salary_ask_bump": 15_000}
+    kept = [l for l in path.read_text().splitlines() if l.lstrip().startswith("#")]
+    assert kept[:len(comments)] == comments  # first save appends its own comment block
+
+    r = client.post("/api/settings", json={"salary_ask_bump": 10000}).json()
+    assert r["salary_ask_bump"] == 10_000 and r["previous_bump"] == 15_000
+    assert path.read_text().count("salary_ask_bump:") == 1

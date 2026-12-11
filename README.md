@@ -12,6 +12,7 @@ Runs the locally patched ApplyPilot from Windmill. See [DEPLOY.md](DEPLOY.md) fo
 | `bin/applypilot-web` | Starts the console (creates `.venv` on first use). |
 | `tests/smoke.sh` | Offline checks against a copy of a data folder. Never starts Chrome or Claude. |
 | `tests/test_gates.py`, `tests/test_web.py` | Offline pytest for the reject / send gates and the console, against a copy of the data folder. |
+| `tests/test_salary_ask.py` | Offline pytest for the desired-salary answer (patch #45). |
 | `tests/test_claude_cli_backend.py` | Offline pytest for the Claude Code CLI backend (patch #44), using a fake `claude` script. |
 
 Why a subprocess instead of `import applypilot` inside Windmill: Windmill installs imports from PyPI,
@@ -54,6 +55,10 @@ discover → enrich → score → [REVIEW: approve/reject] → tailor → cover 
   in `~/.applypilot/searches.yaml` (comments kept) and re-checks stored jobs right away: jobs whose posted pay
   tops out below the new floor are dropped as `low_wage`, and lowering it restores jobs it dropped before.
   API: `GET/POST /api/settings` `{"min_salary": N}`.
+- **Salary ask** (patch #45): what the apply agent enters for desired salary. A posted range gives
+  halfway between the wage floor and the top of the range ($100K floor, $110K–$170K posted → $135K). No posted
+  pay gives floor + `salary_ask_bump` (default $10,000, editable next to the wage floor; saved as
+  `salary_ask_bump:` in searches.yaml). API: `POST /api/settings` `{"salary_ask_bump": N}`.
 - **Apply** defaults to a dry run (fills the forms, never clicks Submit) with a visible Chrome window.
 - **Side queues**: enrichment errors (retry), "not enrichable" (sites enrichment skips, e.g. Glassdoor,
   with no description, so they can never be scored), scored below the minimum, automatically filtered
