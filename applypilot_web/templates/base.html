@@ -19,6 +19,7 @@
     {% for k, q in qs.items() if q.group == 'side' %}
       <a href="/q/{{ k }}" class="side {{ 'on' if (q_key|default('')) == k }}">{{ q.title }} <b data-count="{{ k }}">{{ counts[k] }}</b></a>
     {% endfor %}
+    <a href="/answers" class="side">Saved answers</a>
     <a href="/runs" class="side">Runs</a>
   </nav>
   <div class="gates">

@@ -86,6 +86,13 @@ def queues(min_score: int, review_gate: bool, send_gate: bool) -> dict[str, Queu
               "captcha, expired, ...). Retry puts them back in the apply queue. Search matches the error too.",
               reject_stage="apply", actions=["retry_apply", "mark_applied", "reject"],
               order="last_attempted_at DESC NULLS LAST"),
+        Queue("needs_input", "Needs your answers",
+              f"apply_status = 'needs_input' AND applied_at IS NULL AND {NOT_REJ}",
+              "The apply agent stopped before submitting: these forms ask required questions the profile and "
+              "saved answers do not cover. Answer them in the panel; a job goes back to Approved to send once "
+              "all its questions are answered. Saved answers are reused for every later job.",
+              reject_stage="apply", actions=["reject", "mark_applied"],
+              order="last_attempted_at DESC NULLS LAST"),
         Queue("applied", "Applied", "applied_at IS NOT NULL", "Submitted applications.",
               order="applied_at DESC"),
         Queue("enrich_errors", "Enrichment errors",
@@ -178,6 +185,8 @@ def job_detail(conn, url: str, base_resume: Path) -> dict | None:
             job["resume_diff"] = _diff(base, resume)
         except OSError:
             pass
+    from applypilot import answers  # local patch #46
+    job["questions"] = answers.for_job(conn, url)
     reasoning = (job.get("score_reasoning") or "").strip().split("\n")
     job["matched"] = reasoning[0] if reasoning else ""
     job["why"] = " ".join(reasoning[1:]).strip()

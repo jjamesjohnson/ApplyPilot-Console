@@ -255,6 +255,37 @@
   }
 
   // -- queue page -------------------------------------------------------------
+  // local patch #46: answer one agent question (job panel or saved-answers page)
+  async function submitAnswer(form) {
+    const scopeEl = form.elements.scope;
+    const scope = form.elements.global ? (form.elements.global.checked ? 'global' : 'job')
+                                       : (scopeEl ? scopeEl.value : 'global');
+    const answer = form.elements.answer.value.trim();
+    if (!answer) { toast('type an answer first', true); return null; }
+    const r = await post('/api/answer', {id: Number(form.dataset.id), answer, scope});
+    if (r.error) { toast(r.error, true); return null; }
+    const others = r.answered.length - 1;
+    toast((r.requeued.length ? `saved; ${r.requeued.length} job(s) back in Approved to send` : 'saved')
+          + (others > 0 ? ` (also answered ${others} other open question(s))` : ''));
+    refreshCounts();
+    return r;
+  }
+
+  function answersPage() {
+    document.addEventListener('submit', async (e) => {
+      const form = e.target.closest('form.answer-q');
+      if (!form) return;
+      e.preventDefault();
+      await submitAnswer(form);
+    });
+    $$('button[data-delete]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Delete this saved answer? The agent will ask again when it meets the question.')) return;
+      const r = await post('/api/answer/delete', {id: Number(b.dataset.delete)});
+      if (r.error) { toast(r.error, true); return; }
+      b.closest('tr').remove(); toast('deleted'); refreshCounts();
+    }));
+  }
+
   function queue(actions) {
     const bulk = $('#bulk');
     const qkey = bulk.dataset.queue;
@@ -378,6 +409,19 @@
       if (cur >= 0) show(cur);
     });
 
+    // agent questions inside the detail panel
+    detail.addEventListener('submit', async (e) => {
+      const form = e.target.closest('form.answer-q');
+      if (!form) return;
+      e.preventDefault();
+      const r = await submitAnswer(form);
+      if (!r) return;
+      const row = cur >= 0 ? rows()[cur] : null;
+      if (row && qkey === 'needs_input' && r.requeued.includes(row.dataset.url)) {
+        row.remove(); updateSel(); show(cur);
+      } else if (cur >= 0) show(cur);
+    });
+
     tbody.addEventListener('click', (e) => {
       const row = e.target.closest('tr[data-url]');
       if (!row) return;
@@ -419,5 +463,5 @@
   }
 
   startHeader();
-  window.APP = {board, queue, runPage, toast, refreshCounts};
+  window.APP = {board, queue, runPage, answersPage, toast, refreshCounts};
 })();

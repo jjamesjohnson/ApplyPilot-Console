@@ -13,6 +13,7 @@ Runs the locally patched ApplyPilot from Windmill. See [DEPLOY.md](DEPLOY.md) fo
 | `tests/smoke.sh` | Offline checks against a copy of a data folder. Never starts Chrome or Claude. |
 | `tests/test_gates.py`, `tests/test_web.py` | Offline pytest for the reject / send gates and the console, against a copy of the data folder. |
 | `tests/test_salary_ask.py` | Offline pytest for the desired-salary answer (patch #45). |
+| `tests/test_answers.py` | Offline pytest for agent questions and the saved-answer bank (patch #46). |
 | `tests/test_claude_cli_backend.py` | Offline pytest for the Claude Code CLI backend (patch #44), using a fake `claude` script. |
 
 Why a subprocess instead of `import applypilot` inside Windmill: Windmill installs imports from PyPI,
@@ -59,6 +60,15 @@ discover → enrich → score → [REVIEW: approve/reject] → tailor → cover 
   halfway between the wage floor and the top of the range ($100K floor, $110K–$170K posted → $135K). No posted
   pay gives floor + `salary_ask_bump` (default $10,000, editable next to the wage floor; saved as
   `salary_ask_bump:` in searches.yaml). API: `POST /api/settings` `{"salary_ask_bump": N}`.
+- **Needs your answers** (patch #46): when a form has a REQUIRED question that the profile, salary rules
+  and saved answers do not cover (notice period, current total comp, travel %, ...), the apply agent does not
+  guess. It stops before Submit with `RESULT:NEEDS_INPUT` plus a JSON list of the questions; the job is parked
+  as `apply_status = 'needs_input'` (no apply attempt counted) and the questions show in the job panel.
+  Answer each one (for **all jobs**, the default, or **this job** only). A global answer also closes the same
+  question on other parked jobs. When a job has nothing left open it goes back to *Approved to send*, and every
+  later apply prompt lists the saved answers. *Saved answers* (header link, `/answers`) edits or deletes them.
+  Stored in the `answers` table of `applypilot.db`. API: `POST /api/answer` `{id, answer, scope}`,
+  `POST /api/answer/delete` `{id}`.
 - **Apply** defaults to a dry run (fills the forms, never clicks Submit) with a visible Chrome window.
 - **Side queues**: enrichment errors (retry), "not enrichable" (sites enrichment skips, e.g. Glassdoor,
   with no description, so they can never be scored), scored below the minimum, automatically filtered

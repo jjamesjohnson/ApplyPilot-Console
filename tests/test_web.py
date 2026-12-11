@@ -248,3 +248,31 @@ def test_permanent_apply_failure_listed_and_retryable(client):
     assert r["done"] == 1
     assert db.execute("SELECT apply_status, apply_error, apply_attempts FROM jobs WHERE url=?",
                       (failed,)).fetchone() == (None, None, 0)
+
+
+def test_needs_input_queue_and_answer(client):
+    """Local patch #46: a parked job shows its questions; answering requeues it."""
+    from applypilot import answers
+
+    db = sqlite3.connect(client.data / "applypilot.db")
+    db.row_factory = sqlite3.Row
+    url = db.execute("SELECT url FROM jobs WHERE applied_at IS NULL "
+                     "AND COALESCE(review_status, '') != 'rejected' LIMIT 1 OFFSET 2").fetchone()
+    if not url:
+        pytest.skip("need an open job")
+    url = url[0]
+    answers.record_questions(db, url, [{"question": "Notice period (months)", "type": "number"}])
+    answers.park_job(db, url, 1)
+    assert client.get("/api/counts").json()["counts"]["needs_input"] >= 1
+    assert client.get("/q/needs_input").status_code == 200
+    html = client.get("/job", params={"url": url, "queue": "needs_input"}).text
+    assert "Notice period (months)" in html and 'class="answer-q open"' in html
+    qid = answers.for_job(db, url)[0]["id"]
+    assert client.post("/api/answer", json={"id": qid, "answer": " "}).status_code == 400
+    r = client.post("/api/answer", json={"id": qid, "answer": "0.5", "scope": "job"}).json()
+    assert r["ok"] and r["requeued"] == [url]
+    assert db.execute("SELECT apply_status FROM jobs WHERE url=?", (url,)).fetchone()[0] is None
+    page = client.get("/answers").text
+    assert "Notice period (months)" in page and "this job" in page
+    assert client.post("/api/answer/delete", json={"id": qid}).json()["ok"]
+    assert client.post("/api/answer/delete", json={"id": qid}).status_code == 400

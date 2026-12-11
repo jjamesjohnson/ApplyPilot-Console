@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from applypilot import review
+from applypilot import answers, review
 from applypilot.config import APP_DIR, RESUME_PATH, ensure_dirs, load_env
 from applypilot.database import get_connection, init_db
 
@@ -156,6 +156,12 @@ def file(path: str):
     return FileResponse(p)
 
 
+@app.get("/answers", response_class=HTMLResponse)
+def answers_page(request: Request):
+    conn = get_connection()
+    return templates.TemplateResponse(request, "answers.html", _ctx(request, saved=answers.bank(conn)))
+
+
 # -- api ---------------------------------------------------------------------
 
 @app.get("/api/reasons")
@@ -167,6 +173,40 @@ def api_reasons():
 def api_counts():
     conn = get_connection()
     return {"counts": counts(conn, _queues()), "active_run": runs.active_id(), "last_run": _last_run()}
+
+
+@app.post("/api/answer")
+async def api_answer(request: Request):
+    """Answer / re-answer one question: {id, answer, scope: 'global'|'job'} (local patch #46)."""
+    body = await request.json()
+
+    def run() -> dict:
+        conn = get_connection()
+        try:
+            return {"ok": True, **answers.answer(conn, int(body.get("id")), str(body.get("answer") or ""),
+                                                 str(body.get("scope") or "global"))}
+        except (KeyError, TypeError, ValueError) as e:
+            if conn.in_transaction:
+                conn.rollback()
+            msg = "no such question" if isinstance(e, KeyError) else str(e) or "bad request"
+            return {"ok": False, "error": msg}
+    r = await asyncio.to_thread(run)
+    return r if r["ok"] else JSONResponse(r, status_code=400)
+
+
+@app.post("/api/answer/delete")
+async def api_answer_delete(request: Request):
+    body = await request.json()
+
+    def run() -> dict:
+        conn = get_connection()
+        try:
+            answers.delete(conn, int(body.get("id")))
+            return {"ok": True}
+        except (KeyError, TypeError, ValueError):
+            return {"ok": False, "error": "no such question"}
+    r = await asyncio.to_thread(run)
+    return r if r["ok"] else JSONResponse(r, status_code=400)
 
 
 @app.post("/api/act")

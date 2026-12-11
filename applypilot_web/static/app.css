@@ -161,3 +161,16 @@ form.reason-edit input { padding: 3px 6px; }
   .split { grid-template-columns: 1fr; }
   .run-panel pre.log.tall { height: 60vh; }
 }
+
+/* local patch #46: agent questions + saved answers */
+.questions { border: 1px solid var(--warn); background: var(--warnbg); border-radius: 8px; padding: 6px 10px; margin: 8px 0; }
+.questions h3 { margin: 4px 0 6px; }
+.questions form.answer-q { margin: 0 0 10px; }
+.questions .qtext { display: block; font-weight: 600; margin-bottom: 2px; }
+.questions p { margin: 2px 0; }
+form.answer-q .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+form.answer-q input[name=answer] { flex: 1; min-width: 180px; }
+form.answer-q textarea { font: inherit; flex: 1; min-width: 220px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.questions p.answered { border-top: 1px solid var(--line); padding-top: 4px; }
+.answers-page main { overflow: auto; }
+.answers-table td { vertical-align: top; }

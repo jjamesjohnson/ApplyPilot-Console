@@ -17,6 +17,39 @@
     {% if job.apply_status %}· apply: <b>{{ job.apply_status }}</b>{% if job.apply_error %} ({{ job.apply_error }}){% endif %}{% endif %}
     {% if job.applied_at %}· applied {{ job.applied_at[:10] }}{% endif %}
   </p>
+  {% if job.questions %}
+  <div class="questions">
+    <h3>Questions from the apply agent
+      <a class="dim small" href="/answers">saved answers</a></h3>
+    {% for qn in job.questions %}
+      {% if qn.status == 'open' %}
+      <form class="answer-q open" data-id="{{ qn.id }}" autocomplete="off">
+        <label class="qtext">{{ qn.question }}{% if qn.required %} <span class="badge warn">required</span>{% endif %}
+          <span class="dim small">{{ qn.field_type }}</span></label>
+        {% if qn.note %}<p class="dim small">{{ qn.note }}</p>{% endif %}
+        {% if qn.options %}
+          <datalist id="opts-{{ qn.id }}">{% for o in qn.options %}<option value="{{ o }}"></option>{% endfor %}</datalist>
+          <p class="dim small">options: {{ qn.options|join(' · ') }}</p>
+        {% endif %}
+        <span class="row">
+          {% if qn.field_type == 'textarea' %}
+            <textarea name="answer" rows="3" maxlength="2000" placeholder="your answer">{{ qn.suggested or '' }}</textarea>
+          {% else %}
+            <input name="answer" maxlength="2000" size="36" value="{{ qn.suggested or '' }}"
+                   {% if qn.options %}list="opts-{{ qn.id }}"{% endif %} placeholder="your answer, or an instruction like 'use your judgement'">
+          {% endif %}
+          <label class="check small" title="unchecked = only this job"><input type="checkbox" name="global" checked> all jobs</label>
+          <button class="primary">Save</button>
+        </span>
+        {% if qn.suggested %}<p class="dim small">prefilled from a saved answer to the same question</p>{% endif %}
+      </form>
+      {% else %}
+      <p class="answered small"><span class="dim">Q:</span> {{ qn.question }}<br><span class="dim">A:</span> <b>{{ qn.answer }}</b>
+        <span class="dim">({{ 'all jobs' if qn.scope == 'global' else 'this job' }})</span></p>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
   {% if job.review_status == 'rejected' %}
   <form class="reason-edit" data-url="{{ job.url }}">
     <label>reason <input name="reason" list="reason-list" maxlength="200" autocomplete="off" size="32"
