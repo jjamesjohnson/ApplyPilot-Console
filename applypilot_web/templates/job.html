@@ -17,18 +17,6 @@
     {% if job.apply_status %}· apply: <b>{{ job.apply_status }}</b>{% if job.apply_error %} ({{ job.apply_error }}){% endif %}{% endif %}
     {% if job.applied_at %}· applied {{ job.applied_at[:10] }}{% endif %}
   </p>
-  {% if job.can_apply %}
-  <div class="apply-now" data-url="{{ job.url }}" data-title="{{ job.title or '' }}">
-    {% if job.questions %}<p class="small"><b>All questions answered.</b> The job is back in Approved to send;
-      the next apply run takes it, or send it now.</p>{% endif %}
-    <span class="row">
-      <button class="primary apply-now-btn" title="start an apply run for this job only, in a visible Chrome">Apply now</button>
-      <label class="check small" title="fill the form but stop before submitting"><input type="checkbox" name="dry_run"> dry run</label>
-    </span>
-  </div>
-  {% elif job.questions and job.apply_block and not job.applied_at %}
-  <p class="dim small">Apply now: {{ job.apply_block }}.</p>
-  {% endif %}
   {% if job.questions %}
   <div class="questions">
     <h3>Questions from the apply agent
@@ -61,6 +49,19 @@
       {% endif %}
     {% endfor %}
   </div>
+  {% endif %}
+  {% if job.can_apply %}
+  <div class="apply-now" data-url="{{ job.url }}" data-title="{{ job.title or '' }}">
+    {% if job.questions %}<p class="small"><b>All questions answered.</b> The job is back in Approved to send;
+      the next apply run takes it, or send it now.</p>{% endif %}
+    <span class="row">
+      <button class="primary apply-now-btn" title="start an apply run for this job only, in a visible Chrome">Apply now</button>
+      <label class="check small" title="fill the form but stop before submitting"><input type="checkbox" name="dry_run"> dry run</label>
+    </span>
+  </div>
+  {% elif job.questions and job.apply_block and not job.applied_at
+        and job.apply_block != 'answer the open questions first' %}
+  <p class="dim small">Apply now: {{ job.apply_block }}.</p>
   {% endif %}
   {% if job.review_status == 'rejected' %}
   <form class="reason-edit" data-url="{{ job.url }}">

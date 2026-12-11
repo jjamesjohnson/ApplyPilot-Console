@@ -13,6 +13,11 @@
     let data = {};
     try { data = await r.json(); } catch (_) { /* empty body */ }
     if (!r.ok && !data.error) data.error = data.detail || `HTTP ${r.status}`;
+    if (r.status === 403 && /CSRF/.test(data.error || '')) {
+      // the console was restarted since this page loaded (new token per process): nothing was saved
+      data.error = 'The console was restarted since this page loaded, so nothing was saved. Reload the page (⌘R) and try again.';
+      document.body.classList.add('stale');
+    }
     return data;
   }
 
@@ -22,6 +27,7 @@
     t.textContent = msg;
     t.className = 'show' + (bad ? ' bad' : '');
     clearTimeout(toastTimer);
+    if (bad && document.body.classList.contains('stale')) return;  // stays until the page is reloaded
     toastTimer = setTimeout(() => { t.className = ''; }, bad ? 6000 : 2500);
   }
 
@@ -310,6 +316,9 @@
       if (rows()[cur] === row) {
         detail.innerHTML = html;
         detail.scrollTop = 0;
+        // bring the first open agent question into view so its answer box and Save are visible
+        const openQ = $('form.answer-q.open', detail);
+        if (openQ) openQ.scrollIntoView({block: 'nearest'});
         $$('.tabs button', detail).forEach(b => b.addEventListener('click', () => {
           $$('.tabs button', detail).forEach(x => x.classList.toggle('on', x === b));
           $$('.tab', detail).forEach(t => t.classList.toggle('hidden', t.dataset.tab !== b.dataset.tab));

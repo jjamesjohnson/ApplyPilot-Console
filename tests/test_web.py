@@ -294,7 +294,7 @@ def test_answered_job_offers_apply_now(client):
     answers.record_questions(db, url, [{"question": "Earliest start date"}])
     answers.park_job(db, url, 1)
     html = client.get("/job", params={"url": url, "queue": "needs_input"}).text
-    assert "apply-now-btn" not in html and "answer the open questions first" in html
+    assert "apply-now-btn" not in html and 'class="answer-q open"' in html
     qid = next(q["id"] for q in answers.for_job(db, url) if q["status"] == "open")
     assert client.post("/api/answer", json={"id": qid, "answer": "two weeks", "scope": "job"}).json()["requeued"] == [url]
     html = client.get("/job", params={"url": url, "queue": "needs_input"}).text
