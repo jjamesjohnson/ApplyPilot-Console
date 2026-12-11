@@ -221,3 +221,27 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- ApplyPilot-Console ---------------------------------------------------------
+# Personal data lives in ~/.applypilot (APPLYPILOT_DIR), never in this repo. These
+# names block a copied-in data file from being committed by mistake.
+profile.json
+resume.txt
+resume.pdf
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+searches.yaml
+employers.yaml
+BUGS.md
+dashboard.html
+backups/
+logs/
+tailored_resumes/
+cover_letters/
+chrome-workers/
+apply-workers/
+.mcp*.json
+.DS_Store

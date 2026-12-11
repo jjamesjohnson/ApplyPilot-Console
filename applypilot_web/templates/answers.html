@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Saved answers{% endblock %}
+{% block bodyclass %}fit answers-page{% endblock %}
+{% block main %}
+<div class="queue-head">
+  <div>
+    <h1>Saved answers <span class="dim">{{ saved|length }}</span></h1>
+    <p class="dim">Answers you gave to questions the apply agent could not answer from the profile. "All jobs" answers
+      go into every apply prompt; "this job" answers only into that job's. Edit an answer and Save, or Delete it to
+      have the agent ask again next time.</p>
+  </div>
+</div>
+<table class="jobs answers-table">
+  <thead><tr><th>Question</th><th>Answer</th><th>Used for</th><th>Asked by</th><th>Answered</th><th></th></tr></thead>
+  <tbody>
+  {% for a in saved %}
+    <tr data-id="{{ a.id }}">
+      <td>{{ a.question }}{% if a.options %}<br><span class="dim small">options: {{ a.options|join(' · ') }}</span>{% endif %}</td>
+      <td><form class="answer-q" data-id="{{ a.id }}" autocomplete="off">
+            <span class="row"><input name="answer" maxlength="2000" size="30" value="{{ a.answer }}">
+            <input type="hidden" name="scope" value="{{ a.scope }}"><button>Save</button></span></form></td>
+      <td>{{ 'all jobs' if a.scope == 'global' else 'this job' }}</td>
+      <td class="small">{{ a.job_title or '' }}{% if a.job_site %} <span class="dim">({{ a.job_site }})</span>{% endif %}</td>
+      <td class="dim small">{{ (a.answered_at or '')[:16]|replace('T', ' ') }}</td>
+      <td><button class="danger small" data-delete="{{ a.id }}">Delete</button></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="dim empty">No saved answers yet. They appear here once you answer a question in
+      <a href="/q/needs_input">Needs your answers</a>.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
+{% block scripts %}<script>APP.answersPage();</script>{% endblock %}

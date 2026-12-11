@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Board{% endblock %}
+{% block bodyclass %}fit board-page{% endblock %}
+{% block main %}
+<section class="flow">
+  {% set steps = [
+    ('discover', None, ['discover', 'workday']),
+    ('enrich', 'enrich', ['enrich']),
+    ('score', 'score', ['score']),
+    ('review', 'review', []),
+    ('tailor', 'tailor', ['tailor', 'tailor_cover_pdf']),
+    ('send', 'send', ['cover', 'pdf']),
+    ('ready', 'ready', ['apply']),
+  ] %}
+  {% for name, qk, kinds in steps %}
+    <div class="step {{ 'gate' if qk in ('review', 'send') }}">
+      {% if qk %}
+        <a class="count" href="/q/{{ qk }}"><b data-count="{{ qk }}">{{ counts[qk] }}</b><span>{{ qs[qk].title }}</span></a>
+      {% else %}
+        <div class="count source"><b>＋</b><span>Find new jobs</span></div>
+      {% endif %}
+      {% if qk in ('review', 'send') %}<div class="gate-tag">you decide</div>{% endif %}
+      <div class="run-buttons">
+        {% for k, label, blurb in run_kinds if k in kinds %}
+          <button class="run" data-kind="{{ k }}" title="{{ blurb }}">▶ {{ label }}</button>
+        {% endfor %}
+      </div>
+    </div>
+    {% if not loop.last %}<div class="arrow">→</div>{% endif %}
+  {% endfor %}
+  <div class="arrow">→</div>
+  <div class="step end">
+    <a class="count" href="/q/applied"><b data-count="applied">{{ counts['applied'] }}</b><span>Applied</span></a>
+    <a class="count small" href="/q/failed"><b data-count="failed">{{ counts['failed'] }}</b><span>Apply failed</span></a>
+    <a class="count small" href="/q/needs_input"><b data-count="needs_input">{{ counts['needs_input'] }}</b><span>Needs your answers</span></a>
+  </div>
+</section>
+
+<section class="board-body">
+  <div class="leftcol">
+    <div class="panel runform-panel">
+      <h2>Run a phase</h2>
+      {% include "_runform.html" %}
+    </div>
+    <div class="panel settings-panel">
+      <h2>Filters</h2>
+      <form id="wage-floor" class="settings-form" autocomplete="off">
+        <label>Wage floor (annual USD, 0 = off)
+          <span class="row">
+            <input name="min_salary" type="number" min="0" max="10000000" value="{{ min_salary }}">
+            <button type="submit" class="primary">Save</button>
+          </span>
+        </label>
+        <p class="dim small"><span id="wage-floor-hint"></span> A job is dropped as low wage when the top of its
+          posted range is below this. Jobs with no posted pay are kept. Saving rewrites <code>min_salary</code> in
+          searches.yaml and re-checks stored jobs now: lowering it restores jobs it dropped before.</p>
+      </form>
+      <form id="salary-ask" class="settings-form" autocomplete="off">
+        <label>Salary ask: added to the wage floor when a job posts no pay (annual USD)
+          <span class="row">
+            <input name="salary_ask_bump" type="number" min="0" max="1000000" step="1000" value="{{ salary_ask_bump }}">
+            <button type="submit" class="primary">Save</button>
+          </span>
+        </label>
+        <p class="dim small"><span id="salary-ask-hint"></span> When the job posts a range, the apply agent
+          instead answers halfway between the wage floor and the top of the range. Saving rewrites
+          <code>salary_ask_bump</code> in searches.yaml; the next apply run uses it.</p>
+      </form>
+    </div>
+  </div>
+  <div class="stack">
+    <div class="panel log-panel">
+      <h2>Live log {% if active_run %}<a href="/runs/{{ active_run }}">#{{ active_run }}</a>{% endif %}
+        <button id="cancel-run" class="danger small {{ '' if active_run else 'hidden' }}" data-run="{{ active_run or '' }}">Cancel run</button></h2>
+      <pre id="log" class="log" data-run="{{ active_run or (history[0].id if history else '') }}"></pre>
+    </div>
+    <section class="panel runs-panel">
+      <h2>Recent runs <a class="dim small" href="/runs">all</a></h2>
+      {% include "_runtable.html" %}
+    </section>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script>APP.board();</script>{% endblock %}
