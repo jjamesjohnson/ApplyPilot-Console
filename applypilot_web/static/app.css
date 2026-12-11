@@ -163,6 +163,9 @@ form.reason-edit input { padding: 3px 6px; }
 }
 
 /* local patch #46: agent questions + saved answers */
+.apply-now { border: 1px solid var(--ok); background: var(--okbg); border-radius: 8px; padding: 6px 10px; margin: 8px 0; }
+.apply-now p { margin: 2px 0 6px; }
+tr.moved td { opacity: .45; }
 .questions { border: 1px solid var(--warn); background: var(--warnbg); border-radius: 8px; padding: 6px 10px; margin: 8px 0; }
 .questions h3 { margin: 4px 0 6px; }
 .questions form.answer-q { margin: 0 0 10px; }

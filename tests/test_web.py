@@ -276,3 +276,32 @@ def test_needs_input_queue_and_answer(client):
     assert "Notice period (months)" in page and "this job" in page
     assert client.post("/api/answer/delete", json={"id": qid}).json()["ok"]
     assert client.post("/api/answer/delete", json={"id": qid}).status_code == 400
+
+
+def test_answered_job_offers_apply_now(client):
+    """Patch #49: once its last question is answered, the job panel offers Apply now."""
+    from applypilot import answers
+
+    db = sqlite3.connect(client.data / "applypilot.db")
+    db.row_factory = sqlite3.Row
+    url = db.execute("SELECT url FROM jobs WHERE applied_at IS NULL AND tailored_resume_path IS NOT NULL "
+                     "AND COALESCE(review_status, '') != 'rejected' LIMIT 1").fetchone()
+    if not url:
+        pytest.skip("need an open tailored job")
+    url = url[0]
+    db.execute("UPDATE jobs SET send_status = 'approved' WHERE url = ?", (url,))
+    db.commit()
+    answers.record_questions(db, url, [{"question": "Earliest start date"}])
+    answers.park_job(db, url, 1)
+    html = client.get("/job", params={"url": url, "queue": "needs_input"}).text
+    assert "apply-now-btn" not in html and "answer the open questions first" in html
+    qid = next(q["id"] for q in answers.for_job(db, url) if q["status"] == "open")
+    assert client.post("/api/answer", json={"id": qid, "answer": "two weeks", "scope": "job"}).json()["requeued"] == [url]
+    html = client.get("/job", params={"url": url, "queue": "needs_input"}).text
+    assert "apply-now-btn" in html and "All questions answered" in html
+    db.execute("UPDATE jobs SET send_status = NULL WHERE url = ?", (url,))
+    db.commit()
+    from applypilot import review
+    if review.send_required():
+        assert "apply-now-btn" not in client.get("/job", params={"url": url}).text
+    answers.delete(db, qid)

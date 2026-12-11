@@ -416,10 +416,26 @@
       e.preventDefault();
       const r = await submitAnswer(form);
       if (!r) return;
+      // patch #49: stay on the job once its last question is answered, so its panel can offer
+      // "Apply now"; the row leaves the Needs-your-answers list on the next page load
       const row = cur >= 0 ? rows()[cur] : null;
-      if (row && qkey === 'needs_input' && r.requeued.includes(row.dataset.url)) {
-        row.remove(); updateSel(); show(cur);
-      } else if (cur >= 0) show(cur);
+      if (row && qkey === 'needs_input' && r.requeued.includes(row.dataset.url)) row.classList.add('moved');
+      if (cur >= 0) show(cur);
+    });
+
+    // patch #49: "Apply now" in the detail panel -- an apply run for this one job
+    detail.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button.apply-now-btn');
+      if (!btn) return;
+      const box = btn.closest('.apply-now');
+      const dry = $('input[name=dry_run]', box).checked;
+      const what = dry ? 'Fill the application for' : 'Submit the application for';
+      if (!confirm(`${what} "${box.dataset.title || box.dataset.url}" now?` +
+                   (dry ? '' : '\n\nThis sends it to the employer.'))) return;
+      btn.disabled = true;
+      const id = await startRun('apply', {url: box.dataset.url, limit: 1, dry_run: dry, headless: false});
+      btn.disabled = false;
+      if (id) { refreshCounts(); window.location.href = `/runs/${id}`; }
     });
 
     tbody.addEventListener('click', (e) => {

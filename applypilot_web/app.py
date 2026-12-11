@@ -130,8 +130,31 @@ def job_partial(request: Request, url: str, queue: str = ""):
     if job is None:
         raise HTTPException(404, "job not found")
     qs = _queues()
+    job["can_apply"], job["apply_block"] = _apply_readiness(job)
     return templates.TemplateResponse(request, "job.html", {
         "request": request, "job": job, "q": qs.get(queue), "reasons": _reasons()})
+
+
+def _apply_readiness(job: dict) -> tuple[bool, str]:
+    """Whether "Apply now" can send this one job (patch #49), else why not.
+
+    Mirrors what the launcher's targeted acquire_job accepts, so the button only shows when a run
+    would actually pick the job up: tailored, not applied, not rejected, not mid-run, no open agent
+    questions, and send-approved when the send gate is on.
+    """
+    if job.get("applied_at"):
+        return False, "already applied"
+    if job.get("review_status") == "rejected":
+        return False, "rejected"
+    if not job.get("tailored_resume_path"):
+        return False, "no tailored resume yet"
+    if job.get("apply_status") == "in_progress":
+        return False, "an apply run has this job now"
+    if any(q.get("status") == answers.OPEN for q in job.get("questions") or []):
+        return False, "answer the open questions first"
+    if review.send_required() and job.get("send_status") != "approved":
+        return False, "approve it to send first"
+    return True, ""
 
 
 @app.get("/runs", response_class=HTMLResponse)
