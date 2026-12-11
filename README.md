@@ -114,3 +114,8 @@ Tests (offline, against a copy of `~/.applypilot`):
 bash tests/smoke.sh                         # runner
 python -m pytest ~/projects/ApplyPilot/tests -q   # ApplyPilot patches (in the fork)
 ```
+
+## License
+
+AGPL-3.0-only, the same as ApplyPilot. The console imports ApplyPilot's code directly, so the combined
+program is covered by the AGPL; using one license for both keeps that simple. See `LICENSE`.
