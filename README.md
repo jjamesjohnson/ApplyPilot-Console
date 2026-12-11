@@ -12,6 +12,7 @@ Runs the locally patched ApplyPilot from Windmill. See [DEPLOY.md](DEPLOY.md) fo
 | `bin/applypilot-web` | Starts the console (creates `.venv` on first use). |
 | `tests/smoke.sh` | Offline checks against a copy of a data folder. Never starts Chrome or Claude. |
 | `tests/test_gates.py`, `tests/test_web.py` | Offline pytest for the reject / send gates and the console, against a copy of the data folder. |
+| `tests/test_claude_cli_backend.py` | Offline pytest for the Claude Code CLI backend (patch #44), using a fake `claude` script. |
 
 Why a subprocess instead of `import applypilot` inside Windmill: Windmill installs imports from PyPI,
 which would replace the patched code with stock 0.3.0. A subprocess also avoids Python version
@@ -65,6 +66,21 @@ discover → enrich → score → [REVIEW: approve/reject] → tailor → cover 
 The patched ApplyPilot is installed **editable** from `vendor/applypilot` into pyenv 3.13.0
 (`pip install --no-deps -e vendor/applypilot`), so the `applypilot` CLI, the Windmill runner and the
 console all run the same code. Local patches are logged in `~/.applypilot/BUGS.md` (#35 = reject / send gates).
+
+## Which model does what (patch #44)
+
+| Stage | Backend | Model |
+|---|---|---|
+| score, enrich, smart extract | HTTP (`LLM_URL` / `LLM_MODEL` in `~/.applypilot/.env`) | `claude-haiku-4-5` |
+| tailor | Claude Code CLI (`claude -p`, Claude subscription) | `opus` |
+| tailor judge | Claude Code CLI | `sonnet` |
+| cover letters | Claude Code CLI | `opus` |
+
+CLI calls run with no tools, no MCP servers, no user settings or hooks, and an empty working folder.
+They use the Claude Code login on this Mac. A usage limit or a missing login stops the tailor or cover
+run without charging the remaining jobs an attempt. Switch a stage back with `LLM_BACKEND_TAILOR=api`
+(likewise `_JUDGE`, `_COVER`) or change its model with `CLAUDE_MODEL_TAILOR=sonnet`. All settings are
+listed in `~/.applypilot/BUGS.md` #44.
 
 Tests (offline, against a copy of `~/.applypilot`):
 

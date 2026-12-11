@@ -87,6 +87,12 @@ def _missing_for_tier(required: int) -> list[str]:
     missing = []
     if not any(os.environ.get(k) for k in ("GEMINI_API_KEY", "OPENAI_API_KEY", "LLM_URL")):
         missing.append("LLM settings: set LLM_URL/LLM_API_KEY (or GEMINI_API_KEY/OPENAI_API_KEY) in <APPLYPILOT_DIR>/.env")
+    # local patch #44: tailor / judge / cover run through the Claude Code CLI by default.
+    from applypilot.llm import cli_stages
+    via_cli = cli_stages()
+    if via_cli and required < 3 and not shutil.which(os.environ.get("CLAUDE_CLI_BIN", "claude")):
+        missing.append(f"Claude Code CLI ('claude') is not on PATH; {', '.join(via_cli)} use it "
+                       "(set LLM_BACKEND_<STAGE>=api in <APPLYPILOT_DIR>/.env to use the HTTP provider instead)")
     if required >= 3:
         if not shutil.which("claude"):
             missing.append("Claude Code CLI ('claude') is not on PATH")
