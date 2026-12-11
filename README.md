@@ -14,6 +14,7 @@ Runs the locally patched ApplyPilot from Windmill. See [DEPLOY.md](DEPLOY.md) fo
 | `tests/test_gates.py`, `tests/test_web.py` | Offline pytest for the reject / send gates and the console, against a copy of the data folder. |
 | `tests/test_salary_ask.py` | Offline pytest for the desired-salary answer (patch #45). |
 | `tests/test_answers.py` | Offline pytest for agent questions and the saved-answer bank (patch #46). |
+| `tests/test_process_safety.py` | Offline pytest: Chrome/Claude cleanup never stops an apply run it does not own, and Cancel stops an apply run (patch #47). |
 | `tests/test_claude_cli_backend.py` | Offline pytest for the Claude Code CLI backend (patch #44), using a fake `claude` script. |
 
 Why a subprocess instead of `import applypilot` inside Windmill: Windmill installs imports from PyPI,
@@ -70,6 +71,9 @@ discover → enrich → score → [REVIEW: approve/reject] → tailor → cover 
   Stored in the `answers` table of `applypilot.db`. API: `POST /api/answer` `{id, answer, scope}`,
   `POST /api/answer/delete` `{id}`.
 - **Apply** defaults to a dry run (fills the forms, never clicks Submit) with a visible Chrome window.
+- **Cancel** on an apply run stops it: one SIGINT skips the current job, a second (2 s later) stops the run,
+  then SIGTERM/SIGKILL if it is still going (patch #47). Running pytest or other scripts that import the
+  launcher no longer stops an apply run in progress.
 - **Side queues**: enrichment errors (retry), "not enrichable" (sites enrichment skips, e.g. Glassdoor,
   with no description, so they can never be scored), scored below the minimum, automatically filtered
   (exclude_titles / min_salary / clearance), rejected (clear / undo), failed applies (retry / mark applied).

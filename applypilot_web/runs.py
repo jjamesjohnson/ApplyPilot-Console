@@ -23,6 +23,9 @@ RESULT_MARKER = "@@APPLYPILOT_RESULT@@ "
 PIPELINE_STAGES = ("discover", "enrich", "score", "tailor", "cover", "pdf")
 VALIDATION = ("strict", "normal", "lenient")
 CANCEL_GRACE = (20, 20)  # seconds after SIGINT before SIGTERM, then before SIGKILL
+# The apply launcher treats one Ctrl+C as "skip the current job" and a second as "stop". Cancel means stop,
+# so an apply run gets a second SIGINT this many seconds after the first (local patch #47).
+APPLY_STOP_GAP = 2
 
 
 def _now() -> str:
@@ -123,7 +126,7 @@ class RunManager:
                 cwd=self.repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 stdin=subprocess.DEVNULL, start_new_session=True, text=True, bufsize=1,
                 encoding="utf-8", errors="replace")
-            self.active = {"id": run_id, "proc": proc, "lines": [], "done": False, "cancel": False}
+            self.active = {"id": run_id, "kind": kind, "proc": proc, "lines": [], "done": False, "cancel": False}
             threading.Thread(target=self._pump, args=(self.active, log_path), daemon=True).start()
             return run_id
 
@@ -160,8 +163,10 @@ class RunManager:
 
     def _escalate(self, run: dict) -> None:
         pgid = os.getpgid(run["proc"].pid)
-        for sig, wait in ((signal.SIGINT, CANCEL_GRACE[0]), (signal.SIGTERM, CANCEL_GRACE[1]),
-                          (signal.SIGKILL, 0)):
+        steps = [(signal.SIGINT, CANCEL_GRACE[0]), (signal.SIGTERM, CANCEL_GRACE[1]), (signal.SIGKILL, 0)]
+        if run.get("kind") == "apply":
+            steps.insert(0, (signal.SIGINT, APPLY_STOP_GAP))  # skip, then stop
+        for sig, wait in steps:
             if run["proc"].poll() is not None:
                 return
             run["lines"].append(f"[console] sending {sig.name} to the run")
