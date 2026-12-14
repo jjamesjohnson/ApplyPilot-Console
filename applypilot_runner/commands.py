@@ -80,13 +80,15 @@ def _stats() -> dict:
 
 
 def _missing_for_tier(required: int) -> list[str]:
-    """What is missing for ApplyPilot tier 2 (LLM key) or 3 (+ Claude Code CLI + Chrome), in plain words."""
+    """What is missing for ApplyPilot tier 2 (LLM key) or 3 (auto-apply: Claude Code CLI + Chrome), in plain words."""
     import shutil
 
     from applypilot.config import get_chrome_path
 
     missing = []
-    if not any(os.environ.get(k) for k in ("GEMINI_API_KEY", "OPENAI_API_KEY", "LLM_URL")):
+    # patch #52: tier 3 here is auto-apply, which runs only through the Claude Code CLI + Chrome and
+    # never calls the HTTP LLM, so a missing GEMINI/OPENAI/LLM_URL key must not block it.
+    if required < 3 and not any(os.environ.get(k) for k in ("GEMINI_API_KEY", "OPENAI_API_KEY", "LLM_URL")):
         missing.append("LLM settings: set LLM_URL/LLM_API_KEY (or GEMINI_API_KEY/OPENAI_API_KEY) in <APPLYPILOT_DIR>/.env")
     # local patch #44: tailor / judge / cover run through the Claude Code CLI by default.
     from applypilot.llm import cli_stages
