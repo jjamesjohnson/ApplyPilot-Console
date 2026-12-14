@@ -20,12 +20,12 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from applypilot import answers, review
+from applypilot import answers, review, score_gate
 from applypilot.config import APP_DIR, RESUME_PATH, ensure_dirs, load_env
 from applypilot.database import get_connection, init_db
 
 from applypilot_web import __version__
-from applypilot_web.queues import APPLY_FAILED, job_detail, list_jobs, queues, counts
+from applypilot_web.queues import APPLY_FAILED, held_count, job_detail, list_jobs, queues, counts
 from applypilot_web.runs import RunManager
 from applypilot_web import settings as user_settings
 
@@ -37,7 +37,7 @@ SETTINGS = {"min_score": int(os.environ.get("APPLYPILOT_WEB_MIN_SCORE", "7")),
 RUN_PYTHON = os.environ.get("APPLYPILOT_PYTHON", sys.executable)
 
 DECISIONS = {"approve", "reject", "clear", "send_approve", "send_clear", "reason"}
-OTHER_ACTIONS = {"undo", "retry_enrich", "retry_apply", "mark_applied"}
+OTHER_ACTIONS = {"undo", "retry_enrich", "retry_apply", "mark_applied", "release", "hold"}
 REJECT_REASONS = ["not a fit", "salary", "location", "clearance", "seniority", "company",
                   "applied elsewhere", "duplicate", "posting closed"]
 
@@ -132,10 +132,19 @@ def _last_run() -> dict | None:
     return {k: last[0][k] for k in ("id", "label", "status", "ended_at")} if last else None
 
 
+def _sweep_gate(conn) -> None:
+    """Bring the role gate up to date (new discoveries, edited patterns) before any count or list is read."""
+    try:
+        score_gate.sweep(conn)
+    except Exception as e:  # never break a page over the gate
+        _log_request("GATE", "sweep", 0, f"{type(e).__name__}: {e}")
+
+
 def _ctx(request: Request, **kw) -> dict:
     conn = get_connection()
+    _sweep_gate(conn)
     qs = _queues()
-    return {"request": request, "csrf": CSRF, "version": __version__, "qs": qs, "counts": counts(conn, qs),
+    return {"request": request, "held_score": held_count(conn), "csrf": CSRF, "version": __version__, "qs": qs, "counts": counts(conn, qs),
             "review_gate": review.required(), "send_gate": review.send_required(),
             "min_score": SETTINGS["min_score"], "min_salary": user_settings.get_min_salary(),
             "salary_ask_bump": user_settings.get_salary_ask_bump(),
@@ -156,14 +165,18 @@ def board(request: Request):
 
 
 @app.get("/q/{key}", response_class=HTMLResponse)
-def queue_page(request: Request, key: str, text: str = "", site: str = "", offset: int = 0):
+def queue_page(request: Request, key: str, text: str = "", site: str = "", offset: int = 0, view: str = ""):
     qs = _queues()
     if key not in qs:
         raise HTTPException(404, "no such queue")
-    jobs, total, sites = list_jobs(get_connection(), qs[key], text=text.strip(), site=site,
-                                   offset=max(offset, 0))
+    conn = get_connection()
+    _sweep_gate(conn)
+    unfiltered = view == "all" and qs[key].all_where is not None
+    jobs, total, sites = list_jobs(conn, qs[key], text=text.strip(), site=site,
+                                   offset=max(offset, 0), unfiltered=unfiltered)
     return templates.TemplateResponse(request, "queue.html", _ctx(
         request, q_key=key, q=qs[key], jobs=jobs, total=total, sites=sites, text=text, site=site, offset=offset,
+        unfiltered=unfiltered,
         reasons=_reasons(), run_kinds=[r for r in RUN_KINDS if r[0] in qs[key].runs]))
 
 
@@ -238,7 +251,8 @@ def api_reasons():
 @app.get("/api/counts")
 def api_counts():
     conn = get_connection()
-    return {"counts": counts(conn, _queues()), "active_run": runs.active_id(), "last_run": _last_run()}
+    _sweep_gate(conn)
+    return {"counts": counts(conn, _queues()), "held_score": held_count(conn), "active_run": runs.active_id(), "last_run": _last_run()}
 
 
 @app.post("/api/answer")
@@ -298,6 +312,10 @@ def _act(urls: list[str], action: str, reason: str | None, q) -> dict:
             elif action == "undo":
                 if review.undo(conn, url, source="web") is None:
                     raise ValueError("nothing to undo")
+            elif action == "release":
+                score_gate.release(conn, url, source="web")
+            elif action == "hold":
+                score_gate.hold(conn, url, source="web")
             elif action == "retry_enrich":
                 conn.execute("UPDATE jobs SET detail_scraped_at = NULL, detail_error = NULL WHERE url = ?",
                              (url,))

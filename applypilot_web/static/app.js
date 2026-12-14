@@ -386,6 +386,11 @@
         if (cur >= 0) show(cur);
         return;
       }
+      if (r.done && (action === 'release' || action === 'hold')) {
+        toast(`${action === 'release' ? 'sent to scoring' : 'back to the role gate'}: ${r.done} job(s)`);
+        setTimeout(() => location.reload(), 600);  // rows stay in the unfiltered list: reload to refresh badges
+        return;
+      }
       if (r.done) {
         toast(`${action.replace('_', ' ')}: ${r.done} job(s)${action === 'reject' && reason ? ' — ' + reason : ''}`);
         if (['approve', 'reject', 'send_approve', 'clear', 'send_clear'].includes(action)) {

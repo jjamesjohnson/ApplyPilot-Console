@@ -305,3 +305,24 @@ def test_answered_job_offers_apply_now(client):
     if review.send_required():
         assert "apply-now-btn" not in client.get("/job", params={"url": url}).text
     answers.delete(db, qid)
+
+
+def test_role_gate_unfiltered_view_and_release(client):
+    """Held titles leave 'Waiting for scoring'; the unfiltered view lists them and Send to scoring releases one."""
+    c0 = client.get("/api/counts").json()
+    assert c0["held_score"] > 0, "gate should hold sales/director/VP/manager/PM titles in the copied data"
+    db = sqlite3.connect(client.data / "applypilot.db")
+    url, title = db.execute("SELECT url, title FROM jobs WHERE score_hold IS NOT NULL AND score_hold != 'released' "
+                            "AND full_description IS NOT NULL AND fit_score IS NULL "
+                            "AND COALESCE(review_status, '') != 'rejected' LIMIT 1").fetchone()
+    assert url not in client.get("/q/score").text
+    page = client.get("/q/score", params={"view": "all"}).text
+    assert url in page and "Send to scoring" in page and "held:" in page
+    r = client.post("/api/act", json={"urls": [url], "action": "release", "queue": "score"}).json()
+    assert r["done"] == 1
+    assert db.execute("SELECT score_hold FROM jobs WHERE url=?", (url,)).fetchone()[0] == "released"
+    c1 = client.get("/api/counts").json()
+    assert c1["counts"]["score"] == c0["counts"]["score"] + 1 and c1["held_score"] == c0["held_score"] - 1
+    assert client.post("/api/act", json={"urls": [url], "action": "release", "queue": "score"}).json()["errors"]
+    assert client.post("/api/act", json={"urls": [url], "action": "hold", "queue": "score"}).json()["done"] == 1
+    assert client.get("/api/counts").json()["counts"]["score"] == c0["counts"]["score"]

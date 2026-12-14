@@ -14,14 +14,22 @@
   </div>
 </div>
 
+{% if q.all_where %}
+<p class="viewtabs">
+  <a href="/q/{{ q.key }}" class="{{ '' if unfiltered else 'on' }}">Will be scored</a>
+  <a href="/q/{{ q.key }}?view=all" class="{{ 'on' if unfiltered }}">Unfiltered <span class="dim">(+{{ held_score }} held by the role gate)</span></a>
+  {% if unfiltered %}<span class="dim small">Held rows are tagged with their group. Select one and press <b>Send to scoring</b> to override the gate.</span>{% endif %}
+</p>
+{% endif %}
 <form class="filters" method="get">
+  {% if unfiltered %}<input type="hidden" name="view" value="all">{% endif %}
   <input name="text" value="{{ text }}" placeholder="filter title / site / location" size="30">
   <select name="site" onchange="this.form.submit()">
     <option value="">all sources</option>
     {% for s in sites %}<option {{ 'selected' if s == site }}>{{ s }}</option>{% endfor %}
   </select>
   <button>Filter</button>
-  {% if text or site %}<a href="/q/{{ q.key }}">clear</a>{% endif %}
+  {% if text or site %}<a href="/q/{{ q.key }}{{ '?view=all' if unfiltered }}">clear</a>{% endif %}
 </form>
 
 <div class="bulk" id="bulk" data-queue="{{ q.key }}">
@@ -38,6 +46,8 @@
   {% if 'clear' in q.actions %}<button data-act="clear">{{ 'Un-approve' if q.key == 'tailor' else 'Clear decision' }}</button>{% endif %}
   {% if 'send_clear' in q.actions %}<button data-act="send_clear">Back to send review</button>{% endif %}
   {% if 'undo' in q.actions %}<button data-act="undo">Undo last decision</button>{% endif %}
+  {% if unfiltered and 'release' in q.actions %}<button data-act="release" class="ok" title="score the selected held jobs on the next Score run; the gate will not hold them again">Send to scoring</button>{% endif %}
+  {% if unfiltered and 'hold' in q.actions %}<button data-act="hold" title="undo a release: let the role gate judge the selected jobs again">Back to gate</button>{% endif %}
   {% if 'retry_enrich' in q.actions %}<button data-act="retry_enrich">Retry enrichment</button>{% endif %}
   {% if 'retry_apply' in q.actions %}<button data-act="retry_apply">Retry apply</button>{% endif %}
   {% if 'mark_applied' in q.actions %}<button data-act="mark_applied">Mark applied</button>{% endif %}
@@ -62,6 +72,8 @@
           <td class="flags">
             {% if j.tailored_resume_path %}<span class="badge ok" title="tailored resume">R</span>{% endif %}
             {% if j.cover_letter_path %}<span class="badge ok" title="cover letter">C</span>{% endif %}
+            {% if j.score_hold and j.score_hold != 'released' %}<span class="badge warn" title="held back from scoring by the role gate">held: {{ j.score_hold }}</span>{% endif %}
+            {% if j.score_hold == 'released' %}<span class="badge ok" title="you sent this to scoring">sent to scoring</span>{% endif %}
             {% if j.review_status == 'approved' %}<span class="badge ok">approved</span>{% endif %}
             {% if j.send_status == 'approved' %}<span class="badge ok">send ok</span>{% endif %}
             {% if j.review_status == 'rejected' %}<span class="badge bad rej" data-stage="{{ j.rejected_stage or '' }}" title="{{ j.reject_reason or '' }}">✗ {{ j.rejected_stage or '' }}{{ ': ' ~ j.reject_reason if j.reject_reason }}</span>{% endif %}
@@ -77,7 +89,7 @@
     </table>
     {% if total > offset + jobs|length %}
       <p class="dim">Showing {{ offset + 1 }}–{{ offset + jobs|length }} of {{ total }}.
-        <a href="?text={{ text|urlencode }}&site={{ site|urlencode }}&offset={{ offset + jobs|length }}">next page</a></p>
+        <a href="?text={{ text|urlencode }}&site={{ site|urlencode }}{{ '&view=all' if unfiltered }}&offset={{ offset + jobs|length }}">next page</a></p>
     {% endif %}
   </div>
   <aside class="detail" id="detail"><p class="dim">Select a job (<kbd>j</kbd>/<kbd>k</kbd> or click) to see the details.</p></aside>

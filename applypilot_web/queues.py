@@ -20,6 +20,9 @@ FILTER_ERR = "(COALESCE(apply_error, '') LIKE 'low_wage:%' OR COALESCE(apply_err
 FILTERED = f"COALESCE(apply_attempts, 0) >= 99 AND applied_at IS NULL AND {FILTER_ERR}"
 NOT_FILTERED = "COALESCE(apply_attempts, 0) < 99"
 APPLY_FAILED = f"apply_status IN ('failed', 'manual') AND applied_at IS NULL AND NOT {FILTER_ERR}"
+# local patch #58: role gate (applypilot.score_gate) holds some titles back from scoring
+NOT_HELD = "(score_hold IS NULL OR score_hold = 'released')"
+HELD = "score_hold IS NOT NULL AND score_hold != 'released'"
 OPEN = "applied_at IS NULL AND COALESCE(apply_status, '') NOT IN ('applied', 'in_progress')"
 
 
@@ -34,6 +37,7 @@ class Queue:
     order: str = "fit_score DESC NULLS LAST, discovered_at DESC"
     runs: list[str] = field(default_factory=list)  # run kinds that consume this queue
     group: str = "flow"  # flow | side
+    all_where: str | None = None  # unfiltered view (?view=all); None = the queue has no filter to lift
 
 
 def _skip_sites() -> str:
@@ -55,9 +59,13 @@ def queues(min_score: int, review_gate: bool, send_gate: bool) -> dict[str, Queu
               reject_stage="discover", actions=["reject"], order="discovered_at DESC",
               runs=["discover", "workday", "enrich"]),
         Queue("score", "Waiting for scoring",
-              f"full_description IS NOT NULL AND fit_score IS NULL AND {NOT_REJ}",
-              "Enriched jobs. Scoring asks the LLM for a 1-10 fit score (one call per job).",
-              reject_stage="enrich", actions=["reject"], order="discovered_at DESC", runs=["score"]),
+              f"full_description IS NOT NULL AND fit_score IS NULL AND {NOT_REJ} AND {NOT_HELD}",
+              "Enriched jobs. Scoring asks the LLM for a 1-10 fit score (one call per job). Sales, pre-sales, "
+              "director, VP, manager and project-manager titles are held back by the role gate: open the "
+              "unfiltered view to see them and send one to scoring.",
+              reject_stage="enrich", actions=["reject", "release", "hold"], order="discovered_at DESC",
+              runs=["score"],
+              all_where=f"full_description IS NOT NULL AND fit_score IS NULL AND {NOT_REJ}"),
         Queue("review", "Waiting for review",
               f"fit_score >= {int(min_score)} AND full_description IS NOT NULL AND {OPEN} AND {NOT_FILTERED} "
               "AND review_status IS NULL",
@@ -123,16 +131,23 @@ def queues(min_score: int, review_gate: bool, send_gate: bool) -> dict[str, Queu
 LIST_COLS = ("url, title, site, location, salary, salary_max, fit_score, discovered_at, application_url, "
              "apply_status, apply_error, apply_attempts, review_status, rejected_stage, reject_reason, "
              "send_status, tailored_resume_path, cover_letter_path, tailor_attempts, detail_error, "
-             "last_attempted_at, applied_at, reviewed_at")
+             "last_attempted_at, applied_at, reviewed_at, score_hold")
 
 
 def counts(conn, qs: dict[str, Queue]) -> dict[str, int]:
     return {k: conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {q.where}").fetchone()[0] for k, q in qs.items()}
 
 
-def list_jobs(conn, q: Queue, text: str = "", site: str = "", limit: int = 300, offset: int = 0
-              ) -> tuple[list[dict], int, list[str]]:
-    where, params = q.where, []
+def held_count(conn) -> int:
+    """Jobs the role gate is holding back from scoring (enriched, unscored, not rejected)."""
+    return conn.execute(f"SELECT COUNT(*) FROM jobs WHERE full_description IS NOT NULL AND fit_score IS NULL "
+                        f"AND {NOT_REJ} AND {HELD}").fetchone()[0]
+
+
+def list_jobs(conn, q: Queue, text: str = "", site: str = "", limit: int = 300, offset: int = 0,
+              unfiltered: bool = False) -> tuple[list[dict], int, list[str]]:
+    base = q.all_where if unfiltered and q.all_where else q.where
+    where, params = base, []
     if text:
         where += " AND (title LIKE ? OR site LIKE ? OR location LIKE ? OR url LIKE ? OR apply_error LIKE ?)"
         params += [f"%{text}%"] * 5
@@ -143,7 +158,7 @@ def list_jobs(conn, q: Queue, text: str = "", site: str = "", limit: int = 300, 
     rows = conn.execute(f"SELECT {LIST_COLS} FROM jobs WHERE {where} ORDER BY {q.order} LIMIT ? OFFSET ?",
                         params + [limit, offset]).fetchall()
     sites = [r[0] for r in conn.execute(
-        f"SELECT site FROM jobs WHERE {q.where} GROUP BY site ORDER BY COUNT(*) DESC").fetchall() if r[0]]
+        f"SELECT site FROM jobs WHERE {base} GROUP BY site ORDER BY COUNT(*) DESC").fetchall() if r[0]]
     return [dict(r) for r in rows], total, sites
 
 

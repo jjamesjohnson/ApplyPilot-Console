@@ -177,3 +177,7 @@ form.answer-q textarea { font: inherit; flex: 1; min-width: 220px; padding: 4px 
 .questions p.answered { border-top: 1px solid var(--line); padding-top: 4px; }
 .answers-page main { overflow: auto; }
 .answers-table td { vertical-align: top; }
+
+.viewtabs { display: flex; gap: 14px; align-items: baseline; margin: 6px 0 10px; }
+.viewtabs a { padding: 2px 10px; border-radius: 10px; text-decoration: none; color: inherit; background: var(--line); }
+.viewtabs a.on { background: var(--cur); color: var(--blue); font-weight: 600; }
