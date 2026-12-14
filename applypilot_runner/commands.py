@@ -80,7 +80,7 @@ def _stats() -> dict:
 
 
 def _missing_for_tier(required: int) -> list[str]:
-    """What is missing for ApplyPilot tier 2 (LLM key) or 3 (auto-apply: Claude Code CLI + Chrome), in plain words."""
+    """What is missing for ApplyPilot tier 2 (an LLM: HTTP key or Claude Code CLI) or 3 (auto-apply: Claude Code CLI + Chrome), in plain words."""
     import shutil
 
     from applypilot.config import get_chrome_path
@@ -88,8 +88,16 @@ def _missing_for_tier(required: int) -> list[str]:
     missing = []
     # patch #52: tier 3 here is auto-apply, which runs only through the Claude Code CLI + Chrome and
     # never calls the HTTP LLM, so a missing GEMINI/OPENAI/LLM_URL key must not block it.
-    if required < 3 and not any(os.environ.get(k) for k in ("GEMINI_API_KEY", "OPENAI_API_KEY", "LLM_URL")):
-        missing.append("LLM settings: set LLM_URL/LLM_API_KEY (or GEMINI_API_KEY/OPENAI_API_KEY) in <APPLYPILOT_DIR>/.env")
+    # patch #55: scoring/enrichment fall back to the Claude Code CLI when no HTTP key is set, so a
+    # logged-in `claude` is enough. Older ApplyPilot installs without llm_available() keep the key check.
+    try:
+        from applypilot.llm import llm_available
+    except ImportError:
+        def llm_available() -> bool:
+            return any(os.environ.get(k) for k in ("GEMINI_API_KEY", "OPENAI_API_KEY", "LLM_URL"))
+    if required < 3 and not llm_available():
+        missing.append("LLM settings: log in to the Claude Code CLI ('claude'), or set LLM_URL/LLM_API_KEY "
+                       "(or GEMINI_API_KEY/OPENAI_API_KEY) in <APPLYPILOT_DIR>/.env")
     # local patch #44: tailor / judge / cover run through the Claude Code CLI by default.
     from applypilot.llm import cli_stages
     via_cli = cli_stages()
